@@ -1,0 +1,1555 @@
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Slab:wght@400;500;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#F6F1E4; --paper2:#FFFDF7; --line:#D9CFB4; --line-strong:#C3B692;
+    --ink:#26324A; --ink-soft:#5C6780; --ink-faint:#8B8F7F;
+    --red:#A6402F; --red-bg:#F5E4DF; --green:#3E6B4F; --green-bg:#E5EEE4;
+    --gold:#A8763E;
+  }
+  *{box-sizing:border-box;}
+  #shopapp{font-family:'Inter',sans-serif;color:var(--ink);background:var(--paper);
+    background-image:repeating-linear-gradient(180deg, transparent 0 27px, rgba(201,191,165,0.35) 27px 28px);
+    border:1px solid var(--line-strong); border-radius:10px; overflow:hidden; min-height:520px;}
+  #shopapp h1,#shopapp h2,#shopapp h3{font-family:'Roboto Slab',serif; font-weight:500; margin:0;}
+  #shopapp table{border-collapse:collapse; width:100%;}
+  #shopapp input,#shopapp select{font-family:'Inter',sans-serif; font-size:13px; padding:7px 9px;
+    border:1px solid var(--line-strong); border-radius:5px; background:var(--paper2); color:var(--ink);}
+  #shopapp input:focus,#shopapp select:focus{outline:2px solid var(--gold); outline-offset:1px;}
+  #shopapp button{font-family:'Inter',sans-serif; font-weight:600; font-size:12.5px; padding:8px 14px;
+    border-radius:6px; border:1px solid var(--ink); background:var(--ink); color:var(--paper2); cursor:pointer;}
+  #shopapp button:hover{opacity:0.88;}
+  #shopapp button.secondary{background:transparent; color:var(--ink); border:1px solid var(--line-strong);}
+  #shopapp button.danger{background:var(--red); border-color:var(--red);}
+  #shopapp button.link{background:none;border:none;color:var(--gold);padding:2px 4px;text-decoration:underline;font-weight:500;}
+  .mono{font-family:'IBM Plex Mono',monospace;}
+  .app-shell{display:flex; min-height:520px;}
+  .sidebar{width:170px; flex:none; background:var(--ink); color:var(--paper2); padding:18px 12px; display:flex; flex-direction:column; gap:4px;}
+  .sidebar .brand{font-family:'Roboto Slab',serif; font-size:15px; margin-bottom:14px; padding:0 6px; line-height:1.3; word-break:break-word;}
+  .navbtn{text-align:left; background:none; border:none; color:#D8D4C4; padding:9px 10px; border-radius:6px; font-size:13px; font-weight:500; cursor:pointer;}
+  .navbtn:hover{background:rgba(255,255,255,0.08); color:#fff;}
+  .navbtn.active{background:var(--gold); color:#2A1D0E;}
+  .main{flex:1; padding:20px 24px; overflow-x:auto;}
+  .toprule{border-bottom:2px solid var(--ink); padding-bottom:8px; margin-bottom:16px; display:flex; justify-content:space-between; align-items:baseline;}
+  .cards{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-bottom:18px;}
+  .card{background:var(--paper2); border:1px solid var(--line-strong); border-radius:8px; padding:12px 14px;}
+  .card .lbl{font-size:11px; text-transform:uppercase; letter-spacing:0.06em; color:var(--ink-faint);}
+  .card .val{font-family:'IBM Plex Mono',monospace; font-size:20px; font-weight:600; margin-top:4px;}
+  .ledger-table th{font-size:11px; text-transform:uppercase; letter-spacing:0.05em; color:var(--ink-faint); text-align:left; padding:6px 8px; border-bottom:2px solid var(--ink);}
+  .ledger-table td{padding:8px; font-size:13px; border-bottom:1px solid var(--line);}
+  .ledger-table tr:hover td{background:rgba(168,118,62,0.06);}
+  .stamp{display:inline-block; font-family:'Roboto Slab',serif; font-size:10.5px; font-weight:700; letter-spacing:0.08em;
+    padding:3px 9px; border-radius:20px; border:1.5px dashed; transform:rotate(-3deg); text-transform:uppercase;}
+  .stamp.due{color:var(--red); border-color:var(--red); background:var(--red-bg);}
+  .stamp.clear{color:var(--green); border-color:var(--green); background:var(--green-bg);}
+  .panel{background:var(--paper2); border:1px solid var(--line-strong); border-radius:8px; padding:16px; margin-bottom:16px;}
+  .row{display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end;}
+  .field{display:flex; flex-direction:column; gap:4px;}
+  .field label{font-size:11px; color:var(--ink-soft); font-weight:600;}
+  .combo-dropdown{display:none; position:absolute; top:calc(100% + 3px); left:0; right:0; z-index:20;
+    background:var(--paper2); border:1px solid var(--line-strong); border-radius:6px; max-height:220px;
+    overflow-y:auto; box-shadow:0 6px 16px rgba(38,50,74,0.15);}
+  .combo-item{padding:7px 10px; cursor:pointer; display:flex; justify-content:space-between; align-items:baseline; gap:8px;}
+  .combo-item:hover, .combo-item.active{background:rgba(168,118,62,0.12);}
+  .combo-item .combo-name{font-size:13px; color:var(--ink); font-weight:500;}
+  .combo-item .combo-sub{font-size:11px; color:var(--ink-faint); white-space:nowrap;}
+  .combo-empty{padding:8px 10px; font-size:12.5px; color:var(--ink-faint);}
+  .backlink{background:none;border:none;color:var(--ink-soft);font-size:12px;cursor:pointer;padding:0;margin-bottom:10px;text-decoration:underline;}
+  .divider{border:none; border-top:2px solid var(--ink); margin:16px 0;}
+  .empty{color:var(--ink-faint); font-size:13px; padding:16px 0; text-align:center;}
+  .pill{display:inline-block; font-size:11px; padding:2px 8px; border-radius:20px; font-weight:600;}
+  .pill.wholesale{background:#E4E9F5; color:#33456B;}
+  .pill.retail{background:#F0E6D6; color:#6B4E23;}
+  .bill-table{table-layout:fixed;}
+  .bill-table th{font-size:11px; text-transform:uppercase; letter-spacing:0.05em; color:var(--ink-faint); text-align:left; padding:4px 6px; border-bottom:2px solid var(--ink);}
+  .bill-table td{padding:3px 4px; border-bottom:1px solid var(--line); vertical-align:middle;}
+  .bill-table td.num-col{width:34px; text-align:center; font-size:12px; color:var(--ink-faint);}
+  .bill-table td.qty-col, .bill-table td.rate-col{width:90px;}
+  .bill-table td.total-col{width:110px; text-align:right; font-family:'IBM Plex Mono',monospace; font-size:13px; padding-right:8px;}
+  .bill-table td.del-col{width:30px; text-align:center;}
+  .bill-table input{width:100%; padding:6px 7px; font-size:13px;}
+  .bill-table input.qty-input, .bill-table input.rate-input{text-align:right;}
+  .bill-table tr:hover td{background:rgba(168,118,62,0.05);}
+  #bill-rows-body tr:focus-within{background:rgba(168,118,62,0.08);}
+  @media print{
+    body *{visibility:hidden;}
+    #print-area, #print-area *{visibility:visible;}
+    #print-area{position:absolute; top:0; left:0; width:100%;}
+  }
+</style>
+<div id="shopapp"><div class="empty">Loading your shop data…</div></div>
+<div id="print-area" style="display:none;"></div>
+<script type="module">
+  // Loads a small open-source Nepali calendar conversion library so every date in the
+  // app can be shown in Bikram Sambat (BS). Runs independently of the main app script
+  // below; once it's ready it calls window.__onBsReady() (defined by the app) so any
+  // dates already on screen get redrawn in BS instead of AD.
+  try{
+    const { adToBs } = await import("https://cdn.jsdelivr.net/npm/@sonill/nepali-dates/+esm");
+    window.__nepaliAdToBs = adToBs;
+  }catch(e){
+    console.error('Could not load the BS date conversion library; dates will show in AD instead.', e);
+  }
+  window.__bsLibReady = true;
+  if(window.__onBsReady) window.__onBsReady();
+</script>
+<script>
+(function(){
+  const STORAGE_KEY = "shop_manager_data_v1";
+  let state = null;
+  let ui = { view:{name:'dashboard'}, showAddDealer:false, showAddCustomer:false, custFilter:'all', billRows:[], billCustomerId:'', billDate:'', billPaid:0,
+    billHistorySearch:'', editBillRows:[], editBillPaid:0, editBillDate:'', editBillCustomerId:'', editBillId:null,
+    ledgerSearch:'', ledgerEditId:null, ledgerEditKind:null };
+
+  // Called by the module script above once the BS conversion library has finished loading
+  // (or failed to load), so we can re-render with real BS dates instead of the AD fallback.
+  window.__onBsReady = ()=>{ if(state) render(); };
+
+  const BS_MONTHS = ['Baisakh','Jestha','Asar','Shrawan','Bhadra','Aswin','Kartik','Mangsir','Poush','Magh','Falgun','Chaitra'];
+
+  // Converts a stored AD date string ('YYYY-MM-DD') to a BS date string ('YYYY-MM-DD', in BS).
+  // All dates are still SAVED internally as AD (so sorting, edits, and the date-picker keep working);
+  // this is purely a display conversion.
+  function toBS(adStr){
+    if(!adStr) return '';
+    if(!window.__nepaliAdToBs) return adStr; // library still loading, or failed to load — show AD as a fallback
+    try{
+      const [y,m,d] = adStr.split('-').map(Number);
+      const bs = window.__nepaliAdToBs(y, m, d);
+      return `${bs.year}-${String(bs.month).padStart(2,'0')}-${String(bs.day).padStart(2,'0')}`;
+    }catch(e){ return adStr; }
+  }
+  // Same conversion but as a readable label, e.g. "24 Asar 2082 BS"
+  function toBSLong(adStr){
+    if(!adStr) return '';
+    if(!window.__nepaliAdToBs) return adStr;
+    try{
+      const [y,m,d] = adStr.split('-').map(Number);
+      const bs = window.__nepaliAdToBs(y, m, d);
+      return `${bs.day} ${BS_MONTHS[bs.month-1]||bs.month} ${bs.year} BS`;
+    }catch(e){ return adStr; }
+  }
+
+  function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
+  function todayStr(){ return new Date().toISOString().slice(0,10); }
+  function fmt(n){ n = Number(n)||0; return 'Rs. ' + n.toLocaleString('en-IN', {maximumFractionDigits:2}); }
+  function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+  function defaultState(){
+    return {
+      shopInfo:{ name:'My Shop', address:'', phone:'', panNo:'' },
+      dealers:[], dealerTxns:[],
+      customers:[], customerTxns:[],
+      rentItems:[], bills:[], billCounter:0
+    };
+  }
+
+  // ---- persistence ----
+  // Saves to the browser's localStorage so data survives refresh / closing the tab / closing the browser,
+  // as long as it's opened from the same file/address in the same browser.
+  // Falls back to Claude's window.storage when this page happens to be running inside a Claude artifact.
+  function localStorageAvailable(){
+    try{
+      const t = '__shop_manager_test__';
+      window.localStorage.setItem(t, '1');
+      window.localStorage.removeItem(t);
+      return true;
+    }catch(e){ return false; }
+  }
+  const hasLocalStorage = localStorageAvailable();
+  const hasClaudeStorage = (typeof window.storage !== 'undefined') && window.storage && typeof window.storage.get === 'function';
+
+  async function loadState(){
+    try{
+      if(hasLocalStorage){
+        const raw = window.localStorage.getItem(STORAGE_KEY);
+        if(raw) return JSON.parse(raw);
+      }
+      if(hasClaudeStorage){
+        const r = await window.storage.get(STORAGE_KEY, false);
+        if(r && r.value) return JSON.parse(r.value);
+      }
+      return defaultState();
+    }catch(e){ console.error('load failed', e); return defaultState(); }
+  }
+  async function saveState(){
+    const json = JSON.stringify(state);
+    let savedSomewhere = false;
+    if(hasLocalStorage){
+      try{ window.localStorage.setItem(STORAGE_KEY, json); savedSomewhere = true; }
+      catch(e){ console.error('localStorage save failed', e); }
+    }
+    if(hasClaudeStorage){
+      try{ await window.storage.set(STORAGE_KEY, json, false); savedSomewhere = true; }
+      catch(e){ console.error('claude storage save failed', e); }
+    }
+    if(!savedSomewhere){
+      console.error('No storage backend available — data will not persist after refresh.');
+    }
+  }
+
+  // ---- balance helpers ----
+  function dealerBalance(dealerId){
+    return state.dealerTxns.filter(t=>t.dealerId===dealerId)
+      .reduce((b,t)=> b + (t.type==='purchase'? Number(t.amount): -Number(t.amount)), 0);
+  }
+  // A 'bill' txn can carry paidAtBilling (amount paid at the moment the bill was generated).
+  // That amount is netted directly into this single entry instead of a separate 'payment' entry,
+  // so the ledger shows one clean row per bill instead of a bill row followed by a payment row.
+  function customerTxnEffect(t){
+    if(t.type==='bill') return Number(t.amount) - Number(t.paidAtBilling||0);
+    if(t.type==='rent_charge') return Number(t.amount);
+    return -Number(t.amount); // payment, rent_settlement
+  }
+  function customerBalance(customerId){
+    return state.customerTxns.filter(t=>t.customerId===customerId)
+      .reduce((b,t)=> b + customerTxnEffect(t), 0);
+  }
+  function stampHtml(balance, dueWord, clearWord){
+    if(balance > 0.004) return `<span class="stamp due">${dueWord} ${fmt(balance)}</span>`;
+    if(balance < -0.004) return `<span class="stamp clear">ADVANCE ${fmt(Math.abs(balance))}</span>`;
+    return `<span class="stamp clear">${clearWord}</span>`;
+  }
+
+  // ---- render root ----
+  function render(){
+    const app = document.getElementById('shopapp');
+    app.innerHTML = `
+      <div class="app-shell">
+        <div class="sidebar">
+          <div class="brand">${esc(state.shopInfo.name || 'My Shop')}</div>
+          ${navBtn('dashboard','Dashboard')}
+          ${navBtn('dealers','Dealers (Payable)')}
+          ${navBtn('customers','Customers (Receivable)')}
+          ${navBtn('billing','Create Bill')}
+          ${navBtn('bills','Bill History')}
+          ${navBtn('ledgers','Ledgers')}
+          ${navBtn('settings','Settings')}
+        </div>
+        <div class="main">${renderView()}</div>
+      </div>`;
+    attachHandlers();
+  }
+  function navBtn(name,label){
+    const active = ui.view.name===name ? 'active':'';
+    return `<button class="navbtn ${active}" data-nav="${name}">${label}</button>`;
+  }
+
+  function renderView(){
+    switch(ui.view.name){
+      case 'dashboard': return viewDashboard();
+      case 'dealers': return viewDealerList();
+      case 'dealerDetail': return viewDealerDetail(ui.view.id);
+      case 'customers': return viewCustomerList();
+      case 'customerDetail': return viewCustomerDetail(ui.view.id);
+      case 'billing': return viewBilling();
+      case 'bills': return viewBillHistoryHome();
+      case 'billsCategory': return viewBillHistoryCategory(ui.view.category);
+      case 'billView': return viewSingleBill(ui.view.id);
+      case 'billEdit': return viewEditBill(ui.view.id);
+      case 'ledgers': return viewLedgersHome();
+      case 'ledgerCategory': return viewLedgerCategory(ui.view.category);
+      case 'ledgerParty': return viewLedgerParty(ui.view.category, ui.view.partyId);
+      case 'settings': return viewSettings();
+      default: return '';
+    }
+  }
+
+  // ---- DASHBOARD ----
+  function viewDashboard(){
+    const totalPayable = state.dealers.reduce((s,d)=> s + Math.max(dealerBalance(d.id),0), 0);
+    const totalReceivable = state.customers.reduce((s,c)=> s + Math.max(customerBalance(c.id),0), 0);
+    const recent = [
+      ...state.dealerTxns.map(t=>({...t, who: (state.dealers.find(d=>d.id===t.dealerId)||{}).name, kind:'Dealer'})),
+      ...state.customerTxns.map(t=>({...t, who: (state.customers.find(c=>c.id===t.customerId)||{}).name, kind:'Customer'}))
+    ].sort((a,b)=> (b.date+b.id).localeCompare(a.date+a.id)).slice(0,10);
+
+    return `
+      <div class="toprule"><h2>Dashboard</h2></div>
+      <div class="cards">
+        <div class="card"><div class="lbl">You owe dealers</div><div class="val" style="color:var(--red)">${fmt(totalPayable)}</div></div>
+        <div class="card"><div class="lbl">Customers owe you</div><div class="val" style="color:var(--green)">${fmt(totalReceivable)}</div></div>
+        <div class="card"><div class="lbl">Dealers</div><div class="val">${state.dealers.length}</div></div>
+        <div class="card"><div class="lbl">Customers</div><div class="val">${state.customers.length}</div></div>
+      </div>
+      <h3 style="margin-bottom:8px;">Recent activity</h3>
+      ${recent.length===0 ? '<div class="empty">No transactions yet. Add a dealer or customer to get started.</div>' : `
+      <table class="ledger-table"><thead><tr><th>Date</th><th>Type</th><th>Party</th><th>Note</th><th style="text-align:right;">Amount</th></tr></thead>
+      <tbody>${recent.map(t=>`<tr><td>${toBS(t.date)}</td><td>${t.kind} - ${labelForType(t.type)}</td><td>${esc(t.who||'-')}</td><td>${esc(t.note||'')}</td><td class="mono" style="text-align:right;">${fmt(t.amount)}</td></tr>`).join('')}</tbody></table>`}
+    `;
+  }
+  function labelForType(t){
+    return {purchase:'Purchase', payment:'Payment', bill:'Bill', rent_charge:'Rent out', rent_settlement:'Rent settled'}[t] || t;
+  }
+
+  // ---- DEALERS ----
+  function viewDealerList(){
+    const rows = state.dealers.map(d=>{
+      const bal = dealerBalance(d.id);
+      return `<tr data-open-dealer="${d.id}" style="cursor:pointer;">
+        <td>${esc(d.name)}</td><td>${esc(d.phone||'-')}</td><td>${stampHtml(bal,'YOU OWE','SETTLED')}</td>
+      </tr>`;
+    }).join('');
+    return `
+      <div class="toprule"><h2>Dealers - money you owe</h2><button data-toggle="addDealer">+ Add dealer</button></div>
+      ${ui.showAddDealer ? `
+      <div class="panel">
+        <form id="form-add-dealer">
+          <div class="row">
+            <div class="field"><label>Dealer / supplier name</label><input name="name" required placeholder="e.g. Shrestha Traders"></div>
+            <div class="field"><label>Phone</label><input name="phone" placeholder="98xxxxxxxx"></div>
+            <div class="field"><label>Address</label><input name="address" placeholder="optional"></div>
+            <div class="field"><button type="submit">Save dealer</button></div>
+          </div>
+        </form>
+      </div>` : ''}
+      ${state.dealers.length===0 ? '<div class="empty">No dealers added yet.</div>' : `
+      <table class="ledger-table"><thead><tr><th>Name</th><th>Phone</th><th>Balance</th></tr></thead><tbody>${rows}</tbody></table>`}
+    `;
+  }
+
+  function viewDealerDetail(id){
+    const d = state.dealers.find(x=>x.id===id);
+    if(!d) { ui.view={name:'dealers'}; return viewDealerList(); }
+    const txns = state.dealerTxns.filter(t=>t.dealerId===id).sort((a,b)=> (a.date+a.id).localeCompare(b.date+b.id));
+    let running = 0;
+    const rows = txns.map(t=>{
+      running += (t.type==='purchase'? Number(t.amount): -Number(t.amount));
+      return `<tr>
+        <td>${toBS(t.date)}</td>
+        <td>${t.type==='purchase' ? '<span class="pill" style="background:var(--red-bg);color:var(--red);">Purchase (owe more)</span>' : '<span class="pill" style="background:var(--green-bg);color:var(--green);">Payment made</span>'}</td>
+        <td>${esc(t.note||'')}</td>
+        <td class="mono" style="text-align:right;">${fmt(t.amount)}</td>
+        <td class="mono" style="text-align:right;">${fmt(running)}</td>
+        <td><button class="link" data-del-dealer-txn="${t.id}">remove</button></td>
+      </tr>`;
+    }).join('');
+    const bal = dealerBalance(id);
+    return `
+      <button class="backlink" data-nav="dealers">&larr; back to dealers</button>
+      <div class="toprule"><h2>${esc(d.name)}</h2>${stampHtml(bal,'YOU OWE','SETTLED')}</div>
+      <p style="font-size:13px;color:var(--ink-soft);margin-bottom:14px;">${esc(d.phone||'')} ${d.address? ' &middot; '+esc(d.address):''}</p>
+      <div class="panel">
+        <form id="form-add-dealer-txn">
+          <input type="hidden" name="dealerId" value="${id}">
+          <div class="row">
+            <div class="field"><label>Date</label><input type="date" name="date" value="${todayStr()}" required><small class="bs-hint" style="font-size:10.5px;color:var(--ink-faint);"></small></div>
+            <div class="field"><label>Entry type</label>
+              <select name="type"><option value="purchase">Goods purchased (I owe more)</option><option value="payment">Payment made to dealer</option></select>
+            </div>
+            <div class="field"><label>Amount</label><input type="number" step="0.01" min="0" name="amount" required placeholder="0.00"></div>
+            <div class="field" style="flex:1;min-width:160px;"><label>Note</label><input name="note" placeholder="e.g. invoice no, items"></div>
+            <div class="field"><button type="submit">Add entry</button></div>
+          </div>
+        </form>
+      </div>
+      ${txns.length===0 ? '<div class="empty">No entries yet.</div>' : `
+      <table class="ledger-table"><thead><tr><th>Date</th><th>Type</th><th>Note</th><th style="text-align:right;">Amount</th><th style="text-align:right;">Balance</th><th></th></tr></thead><tbody>${rows}</tbody></table>`}
+      <hr class="divider">
+      <button class="danger" data-del-dealer="${id}">Delete this dealer</button>
+    `;
+  }
+
+  // ---- CUSTOMERS ----
+  function viewCustomerList(){
+    const filtered = state.customers.filter(c=> ui.custFilter==='all' || c.category===ui.custFilter);
+    const rows = filtered.map(c=>{
+      const bal = customerBalance(c.id);
+      return `<tr data-open-customer="${c.id}" style="cursor:pointer;">
+        <td>${esc(c.name)} <span class="pill ${c.category}">${c.category}</span></td>
+        <td>${esc(c.phone||'-')}</td><td>${stampHtml(bal,'DUE FROM THEM','CLEAR')}</td>
+      </tr>`;
+    }).join('');
+    return `
+      <div class="toprule"><h2>Customers - money owed to you</h2><button data-toggle="addCustomer">+ Add customer</button></div>
+      <div class="row" style="margin-bottom:12px;">
+        ${['all','wholesale','retail'].map(f=>`<button class="${ui.custFilter===f?'':'secondary'}" data-filter="${f}" style="padding:5px 12px;font-size:12px;">${f==='all'?'All':f[0].toUpperCase()+f.slice(1)}</button>`).join('')}
+      </div>
+      ${ui.showAddCustomer ? `
+      <div class="panel">
+        <form id="form-add-customer">
+          <div class="row">
+            <div class="field"><label>Customer name</label><input name="name" required placeholder="e.g. Gurung Store"></div>
+            <div class="field"><label>Phone</label><input name="phone" placeholder="98xxxxxxxx"></div>
+            <div class="field"><label>Category</label><select name="category"><option value="wholesale">Wholesale</option><option value="retail">Retail</option></select></div>
+            <div class="field"><button type="submit">Save customer</button></div>
+          </div>
+        </form>
+      </div>` : ''}
+      ${filtered.length===0 ? '<div class="empty">No customers in this category yet.</div>' : `
+      <table class="ledger-table"><thead><tr><th>Name</th><th>Phone</th><th>Balance</th></tr></thead><tbody>${rows}</tbody></table>`}
+    `;
+  }
+
+  function viewCustomerDetail(id){
+    const c = state.customers.find(x=>x.id===id);
+    if(!c){ ui.view={name:'customers'}; return viewCustomerList(); }
+    const txns = state.customerTxns.filter(t=>t.customerId===id).sort((a,b)=> (a.date+a.id).localeCompare(b.date+b.id));
+    let running = 0;
+    const rows = txns.map(t=>{
+      running += customerTxnEffect(t);
+      const typeLabel = {bill:['Bill issued','var(--red-bg)','var(--red)'], payment:['Payment received','var(--green-bg)','var(--green)'],
+        rent_charge:['Rent charge','var(--red-bg)','var(--red)'], rent_settlement:['Rent settled','var(--green-bg)','var(--green)']}[t.type];
+      return `<tr>
+        <td>${toBS(t.date)}</td>
+        <td><span class="pill" style="background:${typeLabel[1]};color:${typeLabel[2]};">${typeLabel[0]}</span></td>
+        <td>${esc(t.note||'')}${t.billNo? ' (Bill #'+t.billNo+')':''}</td>
+        <td class="mono" style="text-align:right;">${fmt(t.amount)}</td>
+        <td class="mono" style="text-align:right;">${fmt(running)}</td>
+        <td><button class="link" data-del-cust-txn="${t.id}">remove</button></td>
+      </tr>`;
+    }).join('');
+
+    const rentItems = state.rentItems.filter(r=>r.customerId===id);
+    const rentRows = rentItems.map(r=>`<tr>
+      <td>${toBS(r.dateOut)}</td><td>${esc(r.item)}</td><td>${r.qty}</td>
+      <td>${r.status==='out' ? '<span class="pill" style="background:var(--red-bg);color:var(--red);">Out</span>' : '<span class="pill" style="background:var(--green-bg);color:var(--green);">Returned '+esc(toBS(r.dateReturned||''))+'</span>'}</td>
+      <td>${esc(r.note||'')}</td>
+      <td>${r.status==='out' ? `<button class="link" data-return-rent="${r.id}">mark returned</button>` : ''} <button class="link" data-del-rent="${r.id}">remove</button></td>
+    </tr>`).join('');
+
+    const bal = customerBalance(id);
+    return `
+      <button class="backlink" data-nav="customers">&larr; back to customers</button>
+      <div class="toprule"><h2>${esc(c.name)} <span class="pill ${c.category}">${c.category}</span></h2>${stampHtml(bal,'DUE FROM THEM','CLEAR')}</div>
+      <p style="font-size:13px;color:var(--ink-soft);margin-bottom:14px;">${esc(c.phone||'')}</p>
+
+      <div class="panel">
+        <form id="form-add-cust-txn">
+          <input type="hidden" name="customerId" value="${id}">
+          <div class="row">
+            <div class="field"><label>Date</label><input type="date" name="date" value="${todayStr()}" required><small class="bs-hint" style="font-size:10.5px;color:var(--ink-faint);"></small></div>
+            <div class="field"><label>Entry type</label>
+              <select name="type"><option value="bill">Bill issued (they owe more)</option><option value="payment">Payment received</option></select>
+            </div>
+            <div class="field"><label>Amount</label><input type="number" step="0.01" min="0" name="amount" required placeholder="0.00"></div>
+            <div class="field" style="flex:1;min-width:160px;"><label>Note</label><input name="note" placeholder="optional"></div>
+            <div class="field"><button type="submit">Add entry</button></div>
+          </div>
+        </form>
+      </div>
+
+      ${txns.length===0 ? '<div class="empty">No ledger entries yet.</div>' : `
+      <table class="ledger-table"><thead><tr><th>Date</th><th>Type</th><th>Note</th><th style="text-align:right;">Amount</th><th style="text-align:right;">Balance</th><th></th></tr></thead><tbody>${rows}</tbody></table>`}
+
+      <hr class="divider">
+      <h3 style="margin-bottom:10px;">Goods on rent</h3>
+      <div class="panel">
+        <form id="form-add-rent">
+          <input type="hidden" name="customerId" value="${id}">
+          <div class="row">
+            <div class="field"><label>Date out</label><input type="date" name="dateOut" value="${todayStr()}" required><small class="bs-hint" style="font-size:10.5px;color:var(--ink-faint);"></small></div>
+            <div class="field" style="flex:1;min-width:140px;"><label>Item</label><input name="item" required placeholder="e.g. tent, chairs"></div>
+            <div class="field"><label>Qty</label><input type="number" name="qty" min="1" value="1" required style="width:70px;"></div>
+            <div class="field"><label>Rent charge (optional)</label><input type="number" step="0.01" min="0" name="rentAmount" placeholder="0.00"></div>
+            <div class="field" style="flex:1;min-width:140px;"><label>Note</label><input name="note" placeholder="optional"></div>
+            <div class="field"><button type="submit">Log item out</button></div>
+          </div>
+        </form>
+      </div>
+      ${rentItems.length===0 ? '<div class="empty">No rented items logged.</div>' : `
+      <table class="ledger-table"><thead><tr><th>Date out</th><th>Item</th><th>Qty</th><th>Status</th><th>Note</th><th></th></tr></thead><tbody>${rentRows}</tbody></table>`}
+
+      <hr class="divider">
+      <button class="danger" data-del-customer="${id}">Delete this customer</button>
+    `;
+  }
+
+  // ---- BILLING ----
+  function viewBilling(){
+    if(ui.billRows.length===0) ui.billRows=[{id:uid(), name:'', qty:1, rate:0}];
+    if(!ui.billDate) ui.billDate = todayStr();
+    const grand = billGrandTotal();
+    const remaining = grand - (Number(ui.billPaid)||0);
+    return `
+      <div class="toprule"><h2>Create bill</h2></div>
+      <div class="panel">
+        <div class="row" style="margin-bottom:14px;">
+          <div class="field" style="flex:1;min-width:220px;position:relative;"><label>Customer</label>
+            ${customerComboHtml('bill-customer-search','bill-customer-dropdown', ui.billCustomerId)}
+          </div>
+          <div class="field"><label>Bill date</label><input type="date" id="bill-date" value="${ui.billDate}"><small class="bs-hint" style="font-size:10.5px;color:var(--ink-faint);"></small></div>
+        </div>
+        <p style="font-size:11.5px;color:var(--ink-faint);margin:0 0 8px;">Tip: press Enter to jump to the next box (a new row is added automatically after the last one). You can also paste rows copied from Excel straight into the item box.</p>
+        <table class="bill-table">
+          <thead><tr><th class="num-col">#</th><th>Item</th><th class="qty-col">Qty</th><th class="rate-col">Rate</th><th class="total-col">Total</th><th class="del-col"></th></tr></thead>
+          <tbody id="bill-rows-body"></tbody>
+        </table>
+        <div class="row" style="margin-top:8px;">
+          <button class="secondary" id="add-bill-row">+ Add row</button>
+          <button class="secondary" id="add-bill-rows-5">+ Add 5 rows</button>
+        </div>
+        <hr class="divider">
+        <div style="display:flex;justify-content:flex-end;align-items:baseline;gap:10px;">
+          <span style="font-size:13px;color:var(--ink-soft);">Grand total</span>
+          <span class="mono" id="bill-grand-total" style="font-size:22px;font-weight:700;">${fmt(grand)}</span>
+        </div>
+        <div style="display:flex;justify-content:flex-end;align-items:center;gap:10px;margin-top:8px;">
+          <label style="font-size:13px;color:var(--ink-soft);font-weight:600;">Paid</label>
+          <input type="number" id="bill-paid" step="0.01" min="0" value="${ui.billPaid}" style="width:130px;text-align:right;" class="mono">
+        </div>
+        <div style="display:flex;justify-content:flex-end;align-items:baseline;gap:10px;margin-top:8px;">
+          <span style="font-size:13px;color:var(--ink-soft);">Remaining</span>
+          <span class="mono" id="bill-remaining" style="font-size:16px;font-weight:700;color:${remaining>0.004?'var(--red)':'var(--green)'};">${fmt(remaining)}</span>
+        </div>
+        <div style="text-align:right;margin-top:12px;">
+          <button id="generate-bill-btn">Generate bill</button>
+        </div>
+      </div>
+    `;
+  }
+
+  // ---- searchable customer combo (used by Create bill / Edit bill) ----
+  function customerComboHtml(inputId, dropdownId, selectedId){
+    const c = state.customers.find(x=>x.id===selectedId);
+    const hasCustomers = state.customers.length>0;
+    return `
+      <input type="text" id="${inputId}" autocomplete="off"
+        placeholder="${hasCustomers?'Type name or phone number...':'No customers yet - add one first'}"
+        value="${esc(c?c.name:'')}" ${hasCustomers?'':'disabled'} style="width:100%;">
+      <div id="${dropdownId}" class="combo-dropdown"></div>
+    `;
+  }
+  function wireCustomerCombo(app, inputId, dropdownId, getSelectedId, setSelectedId){
+    const input = app.querySelector('#'+inputId);
+    const dropdown = app.querySelector('#'+dropdownId);
+    if(!input || !dropdown) return;
+    let highlighted = -1;
+    function matches(q){
+      q = (q||'').trim().toLowerCase();
+      return state.customers.filter(c=> !q || (c.name||'').toLowerCase().includes(q) || (c.phone||'').toLowerCase().includes(q));
+    }
+    function updateHighlight(items){
+      items.forEach((it,i)=> it.classList.toggle('active', i===highlighted));
+      if(highlighted>=0) items[highlighted].scrollIntoView({block:'nearest'});
+    }
+    function renderList(list){
+      highlighted = -1;
+      dropdown.innerHTML = list.length===0
+        ? '<div class="combo-empty">No matching customers</div>'
+        : list.map(c=>`<div class="combo-item" data-id="${c.id}">
+            <span class="combo-name">${esc(c.name)}</span>
+            <span class="combo-sub">${esc(c.category||'')}${c.phone? ' &middot; '+esc(c.phone):''}</span>
+          </div>`).join('');
+      dropdown.style.display = 'block';
+    }
+    function selectCustomer(c){
+      setSelectedId(c.id);
+      input.value = c.name;
+      dropdown.style.display = 'none';
+    }
+    input.addEventListener('focus', ()=> renderList(matches('')));
+    input.addEventListener('input', ()=>{ setSelectedId(''); renderList(matches(input.value)); });
+    input.addEventListener('keydown', (e)=>{
+      const items = Array.from(dropdown.querySelectorAll('.combo-item'));
+      if(dropdown.style.display==='none' || items.length===0) return;
+      if(e.key==='ArrowDown'){ e.preventDefault(); highlighted = Math.min(highlighted+1, items.length-1); updateHighlight(items); }
+      else if(e.key==='ArrowUp'){ e.preventDefault(); highlighted = Math.max(highlighted-1, 0); updateHighlight(items); }
+      else if(e.key==='Enter'){
+        if(highlighted>=0){
+          e.preventDefault();
+          const id = items[highlighted].getAttribute('data-id');
+          const c = state.customers.find(x=>x.id===id);
+          if(c) selectCustomer(c);
+        }
+      } else if(e.key==='Escape'){ dropdown.style.display='none'; }
+    });
+    dropdown.addEventListener('mousedown', (e)=>{
+      const item = e.target.closest('.combo-item');
+      if(!item) return;
+      e.preventDefault();
+      const c = state.customers.find(x=>x.id===item.getAttribute('data-id'));
+      if(c) selectCustomer(c);
+    });
+    input.addEventListener('blur', ()=>{
+      setTimeout(()=>{
+        dropdown.style.display = 'none';
+        const c = state.customers.find(x=>x.id===getSelectedId());
+        input.value = c ? c.name : '';
+      }, 150);
+    });
+  }
+
+  function billRowTotal(r){ return (Number(r.qty)||0) * (Number(r.rate)||0); }
+  function billGrandTotal(){ return ui.billRows.reduce((s,r)=> s + billRowTotal(r), 0); }
+  function updateBillGrandTotalDisplay(){
+    const el = document.getElementById('bill-grand-total');
+    const grand = billGrandTotal();
+    if(el) el.textContent = fmt(grand);
+    const remEl = document.getElementById('bill-remaining');
+    if(remEl){
+      const remaining = grand - (Number(ui.billPaid)||0);
+      remEl.textContent = fmt(remaining);
+      remEl.style.color = remaining>0.004 ? 'var(--red)' : 'var(--green)';
+    }
+  }
+  function renumberBillRows(){
+    const body = document.getElementById('bill-rows-body');
+    if(!body) return;
+    Array.from(body.children).forEach((tr,i)=>{
+      const c = tr.querySelector('.num-col');
+      if(c) c.textContent = i+1;
+    });
+  }
+  function buildBillRowTr(row){
+    const tr = document.createElement('tr');
+    tr.setAttribute('data-rowid', row.id);
+    tr.innerHTML = `
+      <td class="num-col"></td>
+      <td><input class="name-input" placeholder="Item name" value="${esc(row.name)}"></td>
+      <td class="qty-col"><input class="qty-input" type="number" min="0" step="1" value="${row.qty}"></td>
+      <td class="rate-col"><input class="rate-input" type="number" min="0" step="0.01" value="${row.rate}" placeholder="0.00"></td>
+      <td class="total-col">${fmt(billRowTotal(row))}</td>
+      <td class="del-col"><button class="link" title="remove row" style="font-size:15px;">&times;</button></td>
+    `;
+    const nameInput = tr.querySelector('.name-input');
+    const qtyInput = tr.querySelector('.qty-input');
+    const rateInput = tr.querySelector('.rate-input');
+    const totalCell = tr.querySelector('.total-col');
+    const delBtn = tr.querySelector('.del-col button');
+
+    function refreshTotal(){
+      totalCell.textContent = fmt(billRowTotal(row));
+      updateBillGrandTotalDisplay();
+    }
+    nameInput.addEventListener('input', ()=>{ row.name = nameInput.value; });
+    qtyInput.addEventListener('input', ()=>{ row.qty = qtyInput.value; refreshTotal(); });
+    rateInput.addEventListener('input', ()=>{ row.rate = rateInput.value; refreshTotal(); });
+
+    delBtn.addEventListener('click', ()=>{
+      ui.billRows = ui.billRows.filter(r=> r.id!==row.id);
+      tr.remove();
+      renumberBillRows();
+      updateBillGrandTotalDisplay();
+      if(ui.billRows.length===0) addBillRow();
+    });
+
+    function focusNextField(){
+      const body = document.getElementById('bill-rows-body');
+      const allRows = Array.from(body.children);
+      const idx = allRows.indexOf(tr);
+      if(idx === allRows.length-1){
+        addBillRow();
+        return;
+      }
+      const nextRow = allRows[idx+1];
+      const nextName = nextRow.querySelector('.name-input');
+      if(nextName) nextName.focus();
+    }
+    [nameInput, qtyInput, rateInput].forEach((inp, i)=>{
+      inp.addEventListener('keydown', (e)=>{
+        if(e.key==='Enter'){
+          e.preventDefault();
+          if(i===0) qtyInput.focus();
+          else if(i===1) rateInput.focus();
+          else focusNextField();
+        }
+      });
+    });
+
+    nameInput.addEventListener('paste', (e)=>{
+      const text = (e.clipboardData || window.clipboardData).getData('text');
+      if(!text || (!text.includes('\n') && !text.includes('\t'))) return;
+      e.preventDefault();
+      const lines = text.split(/\r?\n/).filter(l=> l.trim()!=='');
+      if(lines.length===0) return;
+      const body = document.getElementById('bill-rows-body');
+      const allRows = Array.from(body.children);
+      lines.forEach((line, i)=>{
+        const parts = line.split('\t');
+        let targetRow;
+        if(i===0){ targetRow = row; }
+        else { targetRow = {id:uid(), name:'', qty:1, rate:0}; ui.billRows.push(targetRow); }
+        if(parts[0]!==undefined) targetRow.name = parts[0].trim();
+        if(parts[1]!==undefined && parts[1].trim()!=='') targetRow.qty = Number(parts[1].trim())||targetRow.qty;
+        if(parts[2]!==undefined && parts[2].trim()!=='') targetRow.rate = Number(parts[2].trim().replace(/[^0-9.\-]/g,''))||targetRow.rate;
+      });
+      rebuildBillTable();
+    });
+
+    return tr;
+  }
+  function addBillRow(){
+    const row = {id:uid(), name:'', qty:1, rate:0};
+    ui.billRows.push(row);
+    const body = document.getElementById('bill-rows-body');
+    if(body){
+      const tr = buildBillRowTr(row);
+      body.appendChild(tr);
+      renumberBillRows();
+      const nameInput = tr.querySelector('.name-input');
+      if(nameInput) nameInput.focus();
+    }
+    return row;
+  }
+  function rebuildBillTable(){
+    const body = document.getElementById('bill-rows-body');
+    if(!body) return;
+    body.innerHTML = '';
+    ui.billRows.forEach(row=> body.appendChild(buildBillRowTr(row)));
+    renumberBillRows();
+    updateBillGrandTotalDisplay();
+  }
+
+  function billCategoryCount(cat){
+    return state.bills.filter(b=>{
+      const c = state.customers.find(x=>x.id===b.customerId);
+      return c && c.category===cat;
+    }).length;
+  }
+
+  function viewBillHistoryHome(){
+    const retailCount = billCategoryCount('retail');
+    const wholesaleCount = billCategoryCount('wholesale');
+    return `
+      <div class="toprule"><h2>Bill history</h2></div>
+      ${state.bills.length===0 ? '<div class="empty">No bills generated yet.</div>' : ''}
+      <div class="cards">
+        <div class="card" data-open-bill-category="retail" style="cursor:pointer;">
+          <div class="lbl">Retailers</div>
+          <div class="val">${retailCount} ${retailCount===1?'bill':'bills'}</div>
+        </div>
+        <div class="card" data-open-bill-category="wholesale" style="cursor:pointer;">
+          <div class="lbl">Wholesalers</div>
+          <div class="val">${wholesaleCount} ${wholesaleCount===1?'bill':'bills'}</div>
+        </div>
+      </div>
+      <p style="font-size:12.5px;color:var(--ink-faint);">Click a section to search and browse bills for that group of customers.</p>
+    `;
+  }
+
+  function viewBillHistoryCategory(cat){
+    const label = cat==='wholesale' ? 'Wholesalers' : 'Retailers';
+    const q = (ui.billHistorySearch||'').trim().toLowerCase();
+    let bills = state.bills.filter(b=>{
+      const c = state.customers.find(x=>x.id===b.customerId);
+      return c && c.category===cat;
+    });
+    if(q){
+      bills = bills.filter(b=>{
+        const c = state.customers.find(x=>x.id===b.customerId);
+        if(!c) return false;
+        return (c.name||'').toLowerCase().includes(q) || (c.phone||'').toLowerCase().includes(q);
+      });
+    }
+    bills = [...bills].sort((a,b)=> (b.date+b.billNo).localeCompare(a.date+a.billNo));
+    const rows = bills.map(b=>{
+      const cust = state.customers.find(c=>c.id===b.customerId);
+      const remaining = (b.remaining!=null) ? b.remaining : b.grandTotal;
+      return `<tr data-open-bill="${b.id}" style="cursor:pointer;">
+        <td>#${b.billNo}</td><td>${toBS(b.date)}</td>
+        <td>${esc(cust? cust.name : 'Unknown')}</td>
+        <td>${esc(cust? (cust.phone||'-') : '-')}</td>
+        <td class="mono" style="text-align:right;">${fmt(b.grandTotal)}</td>
+        <td class="mono" style="text-align:right;">${fmt(b.paid||0)}</td>
+        <td style="text-align:right;">${remaining>0.004 ? `<span class="stamp due" style="transform:none;padding:2px 8px;">DUE ${fmt(remaining)}</span>` : '<span class="stamp clear" style="transform:none;padding:2px 8px;">PAID</span>'}</td>
+        <td><button class="link" data-edit-bill="${b.id}">edit</button></td>
+      </tr>`;
+    }).join('');
+    return `
+      <button class="backlink" data-nav="bills">&larr; back to bill history</button>
+      <div class="toprule"><h2>${label} - bill history</h2></div>
+      <div class="panel" style="margin-bottom:14px;">
+        <div class="field" style="max-width:340px;">
+          <label>Search by shop name or mobile number</label>
+          <input id="bill-history-search" value="${esc(ui.billHistorySearch||'')}" placeholder="e.g. Gurung Store or 98xxxxxxxx">
+        </div>
+      </div>
+      ${bills.length===0 ? '<div class="empty">No bills found.</div>' : `
+      <table class="ledger-table"><thead><tr><th>Bill no</th><th>Date</th><th>Shop / customer</th><th>Mobile</th><th style="text-align:right;">Total</th><th style="text-align:right;">Paid</th><th style="text-align:right;">Status</th><th></th></tr></thead><tbody>${rows}</tbody></table>`}
+    `;
+  }
+
+  // ---- LEDGERS (combined, date-ordered, editable) ----
+  function ledgerCategoryCount(cat){
+    if(cat==='dealer') return state.dealerTxns.length;
+    const partyIds = state.customers.filter(c=>c.category===cat).map(c=>c.id);
+    return state.customerTxns.filter(t=> partyIds.includes(t.customerId)).length;
+  }
+
+  function viewLedgersHome(){
+    const retailCount = ledgerCategoryCount('retail');
+    const wholesaleCount = ledgerCategoryCount('wholesale');
+    const dealerCount = ledgerCategoryCount('dealer');
+    return `
+      <div class="toprule"><h2>Ledgers</h2></div>
+      <p style="font-size:12.5px;color:var(--ink-faint);margin-bottom:14px;max-width:640px;">Every customer and dealer automatically gets a running ledger as soon as you add them. Open a section below to browse entries by date, search by name or mobile number, log a payment without creating a bill, or correct a wrong entry.</p>
+      <div class="cards">
+        <div class="card" data-open-ledger-category="retail" style="cursor:pointer;">
+          <div class="lbl">Retailers ledger</div>
+          <div class="val">${retailCount} ${retailCount===1?'entry':'entries'}</div>
+        </div>
+        <div class="card" data-open-ledger-category="wholesale" style="cursor:pointer;">
+          <div class="lbl">Wholesalers ledger</div>
+          <div class="val">${wholesaleCount} ${wholesaleCount===1?'entry':'entries'}</div>
+        </div>
+        <div class="card" data-open-ledger-category="dealer" style="cursor:pointer;">
+          <div class="lbl">Dealers ledger</div>
+          <div class="val">${dealerCount} ${dealerCount===1?'entry':'entries'}</div>
+        </div>
+      </div>
+    `;
+  }
+
+  function viewLedgerCategory(cat){
+    const kind = cat==='dealer' ? 'dealer' : 'customer';
+    const label = cat==='dealer' ? 'Dealers' : (cat==='wholesale' ? 'Wholesalers' : 'Retailers');
+    const allParties = kind==='dealer' ? state.dealers : state.customers.filter(c=>c.category===cat);
+    const q = (ui.ledgerSearch||'').trim().toLowerCase();
+    const filteredParties = (q ? allParties.filter(p=> (p.name||'').toLowerCase().includes(q) || (p.phone||'').toLowerCase().includes(q)) : allParties)
+      .slice().sort((a,b)=> (a.name||'').localeCompare(b.name||''));
+
+    const rows = filteredParties.map(p=>{
+      const bal = kind==='dealer' ? dealerBalance(p.id) : customerBalance(p.id);
+      const count = kind==='dealer' ? state.dealerTxns.filter(t=>t.dealerId===p.id).length : state.customerTxns.filter(t=>t.customerId===p.id).length;
+      const stamp = kind==='dealer' ? stampHtml(bal,'YOU OWE','SETTLED') : stampHtml(bal,'DUE FROM THEM','CLEAR');
+      return `<tr data-open-ledger-party="${p.id}" style="cursor:pointer;">
+        <td style="font-weight:600;">${esc(p.name)}</td>
+        <td>${esc(p.phone||'-')}</td>
+        <td>${count} ${count===1?'entry':'entries'}</td>
+        <td style="text-align:right;">${stamp}</td>
+      </tr>`;
+    }).join('');
+
+    return `
+      <button class="backlink" data-nav="ledgers">&larr; back to ledgers</button>
+      <div class="toprule"><h2>${label} ledger</h2></div>
+      <div class="panel" style="margin-bottom:14px;">
+        <div class="field" style="max-width:340px;">
+          <label>Search by name or mobile number</label>
+          <input id="ledger-search" value="${esc(ui.ledgerSearch||'')}" placeholder="e.g. Gurung Store or 98xxxxxxxx">
+        </div>
+      </div>
+      ${allParties.length===0 ? `<div class="empty">No ${label.toLowerCase()} yet — add one from the ${kind==='dealer'?'Dealers':'Customers'} tab first.</div>` :
+        (filteredParties.length===0 ? `<div class="empty">No matching ${label.toLowerCase()}.</div>` : `
+        <p style="font-size:12px;color:var(--ink-faint);margin-bottom:10px;">Click a ${kind==='dealer'?'dealer':'customer'} to view their full ledger.</p>
+        <table class="ledger-table"><thead><tr><th>Name</th><th>Mobile</th><th>Entries</th><th style="text-align:right;">Balance</th></tr></thead><tbody>${rows}</tbody></table>`)}
+    `;
+  }
+
+  function viewLedgerParty(cat, partyId){
+    const kind = cat==='dealer' ? 'dealer' : 'customer';
+    const label = cat==='dealer' ? 'Dealers' : (cat==='wholesale' ? 'Wholesalers' : 'Retailers');
+    const p = kind==='dealer' ? state.dealers.find(x=>x.id===partyId) : state.customers.find(x=>x.id===partyId);
+    if(!p){ ui.view={name:'ledgerCategory', category:cat}; return viewLedgerCategory(cat); }
+
+    const typeLabelMap = kind==='dealer'
+      ? {purchase:['Purchase','var(--red-bg)','var(--red)'], payment:['Payment made','var(--green-bg)','var(--green)']}
+      : {bill:['Bill issued','var(--red-bg)','var(--red)'], payment:['Payment received','var(--green-bg)','var(--green)'],
+         rent_charge:['Rent charge','var(--red-bg)','var(--red)'], rent_settlement:['Rent settled','var(--green-bg)','var(--green)']};
+
+    const txns = (kind==='dealer'? state.dealerTxns.filter(t=>t.dealerId===p.id) : state.customerTxns.filter(t=>t.customerId===p.id))
+      .sort((a,b)=> (a.date+a.id).localeCompare(b.date+b.id));
+    let running=0; const balanceMap={};
+    txns.forEach(t=>{
+      running += (kind==='dealer' ? (t.type==='purchase'? Number(t.amount): -Number(t.amount)) : customerTxnEffect(t));
+      balanceMap[t.id]=running;
+    });
+    const bal = running;
+    const entries = txns; // already sorted oldest → newest, so new entries land at the bottom
+
+    const rows = entries.map(t=>{
+      const isEditing = ui.ledgerEditId===t.id && ui.ledgerEditKind===kind;
+      if(isEditing){
+        const typeOptions = Object.keys(typeLabelMap).map(k=>`<option value="${k}" ${t.type===k?'selected':''}>${typeLabelMap[k][0]}</option>`).join('');
+        return `<tr>
+          <td><input type="date" class="ledger-edit-date" value="${t.date}" style="width:135px;"><br><small class="bs-hint" style="font-size:10px;color:var(--ink-faint);"></small></td>
+          <td><select class="ledger-edit-type">${typeOptions}</select></td>
+          <td><input class="ledger-edit-note" value="${esc(t.note||'')}" style="width:100%;"></td>
+          <td><input type="number" step="0.01" min="0" class="ledger-edit-amount" value="${t.amount}" style="width:100px;text-align:right;" class="mono"></td>
+          <td class="mono" style="text-align:right;">${fmt(balanceMap[t.id])}</td>
+          <td style="white-space:nowrap;">
+            <button class="link" data-save-ledger-edit="${t.id}" data-ledger-kind="${kind}">save</button>
+            <button class="link" data-cancel-ledger-edit="${t.id}">cancel</button>
+          </td>
+        </tr>`;
+      }
+      const tl = typeLabelMap[t.type] || [t.type,'#eee','#333'];
+      const billTag = t.billId ? ` (Bill #${t.billNo})` : '';
+      const actionCell = t.billId
+        ? `<button class="link" data-nav-bill-view="${t.billId}">edit via bill</button>`
+        : `<button class="link" data-edit-ledger-txn="${t.id}" data-ledger-kind="${kind}">edit</button> <button class="link" data-${kind==='dealer'?'del-dealer-txn':'del-cust-txn'}="${t.id}">delete</button>`;
+      return `<tr>
+        <td>${toBS(t.date)}</td>
+        <td><span class="pill" style="background:${tl[1]};color:${tl[2]};">${tl[0]}</span></td>
+        <td>${esc(t.note||'')}${billTag}</td>
+        <td class="mono" style="text-align:right;">${fmt(t.amount)}</td>
+        <td class="mono" style="text-align:right;">${fmt(balanceMap[t.id])}</td>
+        <td>${actionCell}</td>
+      </tr>`;
+    }).join('');
+
+    const typeSelectorOptions = Object.keys(typeLabelMap)
+      .filter(k=> kind==='dealer' || (k==='bill'||k==='payment'))
+      .map(k=>`<option value="${k}">${typeLabelMap[k][0]}</option>`).join('');
+    const stamp = kind==='dealer' ? stampHtml(bal,'YOU OWE','SETTLED') : stampHtml(bal,'DUE FROM THEM','CLEAR');
+
+    return `
+      <button class="backlink" data-nav-ledger-category="${cat}">&larr; back to ${label.toLowerCase()} ledger</button>
+      <div class="toprule">
+        <h2>${esc(p.name)} <span style="font-size:13px;font-weight:400;color:var(--ink-soft);">&middot; ${label}</span></h2>
+        <div class="row" style="gap:8px;align-items:center;">
+          ${stamp}
+          <button class="secondary" data-print-ledger="1">Download / print ledger</button>
+        </div>
+      </div>
+      <p style="font-size:12.5px;color:var(--ink-faint);margin-bottom:14px;">${esc(p.phone||'')}</p>
+      <div class="panel" style="margin-bottom:16px;">
+        <h3 style="font-size:14px;margin-bottom:10px;">Add ledger entry ${kind==='dealer' ? '' : '(e.g. payment received - no bill needed)'}</h3>
+        <form id="form-ledger-quick-add">
+          <div class="row">
+            <div class="field"><label>Date</label><input type="date" name="date" value="${todayStr()}" required><small class="bs-hint" style="font-size:10.5px;color:var(--ink-faint);"></small></div>
+            <div class="field"><label>Entry type</label><select name="type">${typeSelectorOptions}</select></div>
+            <div class="field"><label>Amount</label><input type="number" step="0.01" min="0" name="amount" required placeholder="0.00"></div>
+            <div class="field" style="flex:1;min-width:160px;"><label>Note</label><input name="note" placeholder="optional"></div>
+            <div class="field"><button type="submit">Add entry</button></div>
+          </div>
+        </form>
+      </div>
+      ${entries.length===0 ? '<div class="empty">No ledger entries yet.</div>' : `
+      <table class="ledger-table"><thead><tr><th>Date</th><th>Type</th><th>Note</th><th style="text-align:right;">Amount</th><th style="text-align:right;">Balance</th><th></th></tr></thead><tbody>${rows}</tbody></table>`}
+    `;
+  }
+
+  // Builds a clean, letterhead-style statement for one party's ledger, used for both
+  // the printer dialog (Save as PDF) and reused as the visible content while printing.
+  function ledgerPartyPrintHtml(cat, partyId){
+    const kind = cat==='dealer' ? 'dealer' : 'customer';
+    const label = cat==='dealer' ? 'Dealers' : (cat==='wholesale' ? 'Wholesalers' : 'Retailers');
+    const p = kind==='dealer' ? state.dealers.find(x=>x.id===partyId) : state.customers.find(x=>x.id===partyId);
+    if(!p) return '<div class="empty">Party not found.</div>';
+
+    const typeLabelMap = kind==='dealer'
+      ? {purchase:['Purchase','var(--red-bg)','var(--red)'], payment:['Payment made','var(--green-bg)','var(--green)']}
+      : {bill:['Bill issued','var(--red-bg)','var(--red)'], payment:['Payment received','var(--green-bg)','var(--green)'],
+         rent_charge:['Rent charge','var(--red-bg)','var(--red)'], rent_settlement:['Rent settled','var(--green-bg)','var(--green)']};
+
+    const txns = (kind==='dealer'? state.dealerTxns.filter(t=>t.dealerId===p.id) : state.customerTxns.filter(t=>t.customerId===p.id))
+      .sort((a,b)=> (a.date+a.id).localeCompare(b.date+b.id));
+    let running=0;
+    const rows = txns.map(t=>{
+      running += (kind==='dealer' ? (t.type==='purchase'? Number(t.amount): -Number(t.amount)) : customerTxnEffect(t));
+      const tl = typeLabelMap[t.type] || [t.type,'#eee','#333'];
+      const billTag = t.billId ? ` (Bill #${t.billNo})` : '';
+      return `<tr>
+        <td>${toBS(t.date)}</td>
+        <td><span class="pill" style="background:${tl[1]};color:${tl[2]};">${tl[0]}</span></td>
+        <td>${esc(t.note||'')}${billTag}</td>
+        <td style="text-align:right;" class="mono">${fmt(t.amount)}</td>
+        <td style="text-align:right;" class="mono">${fmt(running)}</td>
+      </tr>`;
+    }).join('');
+    const bal = running;
+    const stamp = kind==='dealer' ? stampHtml(bal,'YOU OWE','SETTLED') : stampHtml(bal,'DUE FROM THEM','CLEAR');
+
+    return `
+    <div class="panel" style="max-width:720px;">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px;">
+        <div>
+          <h2>${esc(state.shopInfo.name||'My Shop')}</h2>
+          <div style="font-size:12px;color:var(--ink-soft);">${esc(state.shopInfo.address||'')}</div>
+          <div style="font-size:12px;color:var(--ink-soft);">${state.shopInfo.phone? 'Ph: '+esc(state.shopInfo.phone):''} ${state.shopInfo.panNo? ' &middot; PAN: '+esc(state.shopInfo.panNo):''}</div>
+        </div>
+        <div style="text-align:right;">
+          <div style="font-family:'Roboto Slab',serif;font-size:16px;">LEDGER STATEMENT</div>
+          <div style="font-size:12px;">${label}</div>
+          <div style="font-size:12px;">Printed ${toBSLong(todayStr())}</div>
+        </div>
+      </div>
+      <div style="font-size:13px;margin-bottom:14px;"><strong>${esc(p.name)}</strong>${p.phone? ' &middot; '+esc(p.phone):''}</div>
+      ${rows==='' ? '<div class="empty">No ledger entries yet.</div>' : `
+      <table class="ledger-table"><thead><tr><th>Date</th><th>Type</th><th>Note</th><th style="text-align:right;">Amount</th><th style="text-align:right;">Balance</th></tr></thead>
+      <tbody>${rows}</tbody></table>`}
+      <div style="display:flex;justify-content:flex-end;align-items:center;gap:10px;margin-top:14px;">
+        <span style="font-size:13px;color:var(--ink-soft);">Current balance</span>
+        ${stamp}
+      </div>
+    </div>`;
+  }
+
+  function viewSingleBill(id){
+    const b = state.bills.find(x=>x.id===id);
+    if(!b){ ui.view={name:'bills'}; return viewBillHistoryHome(); }
+    return `
+      <button class="backlink" data-nav="bills">&larr; back to bill history</button>
+      <div class="toprule"><h2>Bill #${b.billNo}</h2>
+        <div class="row" style="gap:8px;">
+          <button class="secondary" data-edit-bill="${b.id}">Edit bill</button>
+          <button data-print-bill="${b.id}">Print / save PDF</button>
+        </div>
+      </div>
+      ${billHtmlBody(b)}
+    `;
+  }
+
+  function billHtmlBody(b){
+    const cust = state.customers.find(c=>c.id===b.customerId) || {name:'Walk-in customer'};
+    const rows = b.items.map(it=>`<tr><td>${esc(it.name)}</td><td style="text-align:right;">${it.qty}</td><td style="text-align:right;" class="mono">${fmt(it.rate)}</td><td style="text-align:right;" class="mono">${fmt(it.total)}</td></tr>`).join('');
+    return `
+    <div class="panel" style="max-width:640px;">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px;">
+        <div>
+          <h2>${esc(state.shopInfo.name||'My Shop')}</h2>
+          <div style="font-size:12px;color:var(--ink-soft);">${esc(state.shopInfo.address||'')}</div>
+          <div style="font-size:12px;color:var(--ink-soft);">${state.shopInfo.phone? 'Ph: '+esc(state.shopInfo.phone):''} ${state.shopInfo.panNo? ' &middot; PAN: '+esc(state.shopInfo.panNo):''}</div>
+        </div>
+        <div style="text-align:right;">
+          <div style="font-family:'Roboto Slab',serif;font-size:16px;">BILL</div>
+          <div style="font-size:12px;">No. ${b.billNo}</div>
+          <div style="font-size:12px;">${toBSLong(b.date)}</div>
+        </div>
+      </div>
+      <div style="font-size:13px;margin-bottom:10px;"><strong>Billed to:</strong> ${esc(cust.name)}</div>
+      <table class="ledger-table"><thead><tr><th>Item</th><th style="text-align:right;">Qty</th><th style="text-align:right;">Rate</th><th style="text-align:right;">Total</th></tr></thead>
+      <tbody>${rows}</tbody></table>
+      <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;margin-top:10px;">
+        <div style="font-family:'IBM Plex Mono',monospace;font-size:18px;font-weight:700;">Grand total: ${fmt(b.grandTotal)}</div>
+        <div style="font-family:'IBM Plex Mono',monospace;font-size:13px;color:var(--ink-soft);">Paid: ${fmt(b.paid||0)}</div>
+        <div style="font-family:'IBM Plex Mono',monospace;font-size:14px;font-weight:700;color:${((b.remaining!=null?b.remaining:b.grandTotal)>0.004)?'var(--red)':'var(--green)'};">Remaining: ${fmt(b.remaining!=null? b.remaining : b.grandTotal)}</div>
+      </div>
+      <div style="margin-top:24px;text-align:center;"><span class="stamp due" style="transform:rotate(-6deg);">Thank you</span></div>
+    </div>`;
+  }
+
+  // ---- EDIT BILL ----
+  function viewEditBill(id){
+    const b = state.bills.find(x=>x.id===id);
+    if(!b){ ui.view={name:'bills'}; return viewBillHistoryHome(); }
+    if(ui.editBillId !== id){
+      ui.editBillId = id;
+      ui.editBillRows = b.items.map(it=>({id:uid(), name:it.name, qty:it.qty, rate:it.rate}));
+      ui.editBillPaid = b.paid||0;
+      ui.editBillDate = b.date;
+      ui.editBillCustomerId = b.customerId;
+    }
+    if(ui.editBillRows.length===0) ui.editBillRows=[{id:uid(), name:'', qty:1, rate:0}];
+    const grand = editBillGrandTotal();
+    const remaining = grand - (Number(ui.editBillPaid)||0);
+    return `
+      <button class="backlink" data-nav-bill-view="${id}">&larr; back to bill #${b.billNo}</button>
+      <div class="toprule"><h2>Edit bill #${b.billNo}</h2></div>
+      <div class="panel">
+        <div class="row" style="margin-bottom:14px;">
+          <div class="field" style="flex:1;min-width:220px;position:relative;"><label>Customer</label>
+            ${customerComboHtml('edit-bill-customer-search','edit-bill-customer-dropdown', ui.editBillCustomerId)}
+          </div>
+          <div class="field"><label>Bill date</label><input type="date" id="edit-bill-date" value="${ui.editBillDate}"><small class="bs-hint" style="font-size:10.5px;color:var(--ink-faint);"></small></div>
+        </div>
+        <table class="bill-table">
+          <thead><tr><th class="num-col">#</th><th>Item</th><th class="qty-col">Qty</th><th class="rate-col">Rate</th><th class="total-col">Total</th><th class="del-col"></th></tr></thead>
+          <tbody id="edit-bill-rows-body"></tbody>
+        </table>
+        <div class="row" style="margin-top:8px;">
+          <button class="secondary" id="edit-add-bill-row">+ Add row</button>
+        </div>
+        <hr class="divider">
+        <div style="display:flex;justify-content:flex-end;align-items:baseline;gap:10px;">
+          <span style="font-size:13px;color:var(--ink-soft);">Grand total</span>
+          <span class="mono" id="edit-bill-grand-total" style="font-size:22px;font-weight:700;">${fmt(grand)}</span>
+        </div>
+        <div style="display:flex;justify-content:flex-end;align-items:center;gap:10px;margin-top:8px;">
+          <label style="font-size:13px;color:var(--ink-soft);font-weight:600;">Paid</label>
+          <input type="number" id="edit-bill-paid" step="0.01" min="0" value="${ui.editBillPaid}" style="width:130px;text-align:right;" class="mono">
+        </div>
+        <div style="display:flex;justify-content:flex-end;align-items:baseline;gap:10px;margin-top:8px;">
+          <span style="font-size:13px;color:var(--ink-soft);">Remaining</span>
+          <span class="mono" id="edit-bill-remaining" style="font-size:16px;font-weight:700;color:${remaining>0.004?'var(--red)':'var(--green)'};">${fmt(remaining)}</span>
+        </div>
+        <div class="row" style="justify-content:flex-end;margin-top:12px;gap:8px;">
+          <button class="secondary" data-cancel-edit-bill="${id}">Cancel</button>
+          <button id="save-edit-bill-btn">Save changes</button>
+        </div>
+      </div>
+    `;
+  }
+
+  function editBillRowTotal(r){ return (Number(r.qty)||0) * (Number(r.rate)||0); }
+  function editBillGrandTotal(){ return ui.editBillRows.reduce((s,r)=> s + editBillRowTotal(r), 0); }
+  function updateEditBillGrandTotalDisplay(){
+    const el = document.getElementById('edit-bill-grand-total');
+    const grand = editBillGrandTotal();
+    if(el) el.textContent = fmt(grand);
+    const remEl = document.getElementById('edit-bill-remaining');
+    if(remEl){
+      const remaining = grand - (Number(ui.editBillPaid)||0);
+      remEl.textContent = fmt(remaining);
+      remEl.style.color = remaining>0.004 ? 'var(--red)' : 'var(--green)';
+    }
+  }
+  function renumberEditBillRows(){
+    const body = document.getElementById('edit-bill-rows-body');
+    if(!body) return;
+    Array.from(body.children).forEach((tr,i)=>{ const c = tr.querySelector('.num-col'); if(c) c.textContent = i+1; });
+  }
+  function buildEditBillRowTr(row){
+    const tr = document.createElement('tr');
+    tr.setAttribute('data-rowid', row.id);
+    tr.innerHTML = `
+      <td class="num-col"></td>
+      <td><input class="name-input" placeholder="Item name" value="${esc(row.name)}"></td>
+      <td class="qty-col"><input class="qty-input" type="number" min="0" step="1" value="${row.qty}"></td>
+      <td class="rate-col"><input class="rate-input" type="number" min="0" step="0.01" value="${row.rate}" placeholder="0.00"></td>
+      <td class="total-col">${fmt(editBillRowTotal(row))}</td>
+      <td class="del-col"><button class="link" title="remove row" style="font-size:15px;">&times;</button></td>
+    `;
+    const nameInput = tr.querySelector('.name-input');
+    const qtyInput = tr.querySelector('.qty-input');
+    const rateInput = tr.querySelector('.rate-input');
+    const totalCell = tr.querySelector('.total-col');
+    const delBtn = tr.querySelector('.del-col button');
+    function refreshTotal(){ totalCell.textContent = fmt(editBillRowTotal(row)); updateEditBillGrandTotalDisplay(); }
+    nameInput.addEventListener('input', ()=>{ row.name = nameInput.value; });
+    qtyInput.addEventListener('input', ()=>{ row.qty = qtyInput.value; refreshTotal(); });
+    rateInput.addEventListener('input', ()=>{ row.rate = rateInput.value; refreshTotal(); });
+    delBtn.addEventListener('click', ()=>{
+      ui.editBillRows = ui.editBillRows.filter(r=> r.id!==row.id);
+      tr.remove();
+      renumberEditBillRows();
+      updateEditBillGrandTotalDisplay();
+      if(ui.editBillRows.length===0) addEditBillRow();
+    });
+    return tr;
+  }
+  function addEditBillRow(){
+    const row = {id:uid(), name:'', qty:1, rate:0};
+    ui.editBillRows.push(row);
+    const body = document.getElementById('edit-bill-rows-body');
+    if(body){
+      const tr = buildEditBillRowTr(row);
+      body.appendChild(tr);
+      renumberEditBillRows();
+      const nameInput = tr.querySelector('.name-input');
+      if(nameInput) nameInput.focus();
+    }
+    return row;
+  }
+  function rebuildEditBillTable(){
+    const body = document.getElementById('edit-bill-rows-body');
+    if(!body) return;
+    body.innerHTML = '';
+    ui.editBillRows.forEach(row=> body.appendChild(buildEditBillRowTr(row)));
+    renumberEditBillRows();
+    updateEditBillGrandTotalDisplay();
+  }
+
+  // ---- SETTINGS ----
+  function viewSettings(){
+    const s = state.shopInfo;
+    return `
+      <div class="toprule"><h2>Settings</h2></div>
+      <div class="panel" style="max-width:480px;">
+        <form id="form-settings">
+          <div class="field" style="margin-bottom:10px;"><label>Shop name</label><input name="name" value="${esc(s.name||'')}" required></div>
+          <div class="field" style="margin-bottom:10px;"><label>Address</label><input name="address" value="${esc(s.address||'')}"></div>
+          <div class="field" style="margin-bottom:10px;"><label>Phone</label><input name="phone" value="${esc(s.phone||'')}"></div>
+          <div class="field" style="margin-bottom:10px;"><label>PAN / registration no.</label><input name="panNo" value="${esc(s.panNo||'')}"></div>
+          <button type="submit">Save settings</button>
+        </form>
+      </div>
+      <div class="panel" style="max-width:480px;">
+        <h3 style="margin-bottom:8px;font-size:14px;">Backup your data</h3>
+        <p style="font-size:12px;color:var(--ink-soft);margin-bottom:10px;">Your data is saved automatically in this browser. As a safety net, download a backup file regularly — especially before clearing your browser data or switching computers.</p>
+        <div class="row">
+          <button class="secondary" id="export-data-btn">Download backup file</button>
+          <button class="secondary" id="import-data-btn">Restore from backup file</button>
+          <input type="file" id="import-data-input" accept="application/json" style="display:none;">
+        </div>
+      </div>
+      <div class="panel" style="max-width:480px;">
+        <h3 style="margin-bottom:8px;font-size:14px;">Reset all data</h3>
+        <p style="font-size:12px;color:var(--ink-soft);margin-bottom:10px;">This clears dealers, customers, bills and settings permanently.</p>
+        <button class="danger" id="reset-data-btn">Erase everything</button>
+      </div>
+    `;
+  }
+
+  // ---- EVENT HANDLING ----
+  function attachHandlers(){
+    const app = document.getElementById('shopapp');
+
+    // Browsers only offer AD (Gregorian) date-pickers, so every date input keeps working
+    // in AD — but we show the equivalent BS date right next to it, live, as the person picks a date.
+    app.querySelectorAll('input[type="date"]').forEach(inp=>{
+      const hint = inp.parentElement.querySelector('.bs-hint');
+      if(!hint) return;
+      const updateHint = ()=>{ hint.textContent = inp.value ? toBSLong(inp.value) : ''; };
+      updateHint();
+      inp.addEventListener('input', updateHint);
+      inp.addEventListener('change', updateHint);
+    });
+
+    app.querySelectorAll('[data-nav]').forEach(el=> el.addEventListener('click', ()=>{
+      ui.view = {name: el.getAttribute('data-nav')};
+      render();
+    }));
+    app.querySelectorAll('[data-open-dealer]').forEach(el=> el.addEventListener('click', ()=>{
+      ui.view = {name:'dealerDetail', id: el.getAttribute('data-open-dealer')}; render();
+    }));
+    app.querySelectorAll('[data-open-customer]').forEach(el=> el.addEventListener('click', ()=>{
+      ui.view = {name:'customerDetail', id: el.getAttribute('data-open-customer')}; render();
+    }));
+    app.querySelectorAll('[data-open-bill]').forEach(el=> el.addEventListener('click', ()=>{
+      ui.view = {name:'billView', id: el.getAttribute('data-open-bill')}; render();
+    }));
+    const toggle = app.querySelector('[data-toggle="addDealer"]');
+    if(toggle) toggle.addEventListener('click', ()=>{ ui.showAddDealer=!ui.showAddDealer; render(); });
+    const toggleC = app.querySelector('[data-toggle="addCustomer"]');
+    if(toggleC) toggleC.addEventListener('click', ()=>{ ui.showAddCustomer=!ui.showAddCustomer; render(); });
+    app.querySelectorAll('[data-filter]').forEach(el=> el.addEventListener('click', ()=>{
+      ui.custFilter = el.getAttribute('data-filter'); render();
+    }));
+
+    const addDealerForm = app.querySelector('#form-add-dealer');
+    if(addDealerForm) addDealerForm.addEventListener('submit', async (e)=>{
+      e.preventDefault();
+      const f = new FormData(addDealerForm);
+      state.dealers.push({id:uid(), name:f.get('name').trim(), phone:f.get('phone').trim(), address:f.get('address').trim()});
+      ui.showAddDealer=false;
+      await saveState(); render();
+    });
+
+    const addCustomerForm = app.querySelector('#form-add-customer');
+    if(addCustomerForm) addCustomerForm.addEventListener('submit', async (e)=>{
+      e.preventDefault();
+      const f = new FormData(addCustomerForm);
+      state.customers.push({id:uid(), name:f.get('name').trim(), phone:f.get('phone').trim(), category:f.get('category')});
+      ui.showAddCustomer=false;
+      await saveState(); render();
+    });
+
+    const addDealerTxn = app.querySelector('#form-add-dealer-txn');
+    if(addDealerTxn) addDealerTxn.addEventListener('submit', async (e)=>{
+      e.preventDefault();
+      const f = new FormData(addDealerTxn);
+      state.dealerTxns.push({id:uid(), dealerId:f.get('dealerId'), date:f.get('date'), type:f.get('type'), amount:Number(f.get('amount')), note:f.get('note').trim()});
+      await saveState(); render();
+    });
+
+    const addCustTxn = app.querySelector('#form-add-cust-txn');
+    if(addCustTxn) addCustTxn.addEventListener('submit', async (e)=>{
+      e.preventDefault();
+      const f = new FormData(addCustTxn);
+      state.customerTxns.push({id:uid(), customerId:f.get('customerId'), date:f.get('date'), type:f.get('type'), amount:Number(f.get('amount')), note:f.get('note').trim()});
+      await saveState(); render();
+    });
+
+    const addRentForm = app.querySelector('#form-add-rent');
+    if(addRentForm) addRentForm.addEventListener('submit', async (e)=>{
+      e.preventDefault();
+      const f = new FormData(addRentForm);
+      const customerId = f.get('customerId');
+      state.rentItems.push({id:uid(), customerId, item:f.get('item').trim(), qty:Number(f.get('qty')), dateOut:f.get('dateOut'), dateReturned:null, status:'out', note:f.get('note').trim()});
+      const rentAmt = Number(f.get('rentAmount'))||0;
+      if(rentAmt>0) state.customerTxns.push({id:uid(), customerId, date:f.get('dateOut'), type:'rent_charge', amount:rentAmt, note:'Rent: '+f.get('item').trim()});
+      await saveState(); render();
+    });
+
+    app.querySelectorAll('[data-return-rent]').forEach(el=> el.addEventListener('click', async ()=>{
+      const id = el.getAttribute('data-return-rent');
+      const item = state.rentItems.find(r=>r.id===id);
+      if(item){ item.status='returned'; item.dateReturned = todayStr(); }
+      await saveState(); render();
+    }));
+    app.querySelectorAll('[data-del-rent]').forEach(el=> el.addEventListener('click', async ()=>{
+      const id = el.getAttribute('data-del-rent');
+      state.rentItems = state.rentItems.filter(r=>r.id!==id);
+      await saveState(); render();
+    }));
+    app.querySelectorAll('[data-del-dealer-txn]').forEach(el=> el.addEventListener('click', async ()=>{
+      state.dealerTxns = state.dealerTxns.filter(t=>t.id!==el.getAttribute('data-del-dealer-txn'));
+      await saveState(); render();
+    }));
+    app.querySelectorAll('[data-del-cust-txn]').forEach(el=> el.addEventListener('click', async ()=>{
+      state.customerTxns = state.customerTxns.filter(t=>t.id!==el.getAttribute('data-del-cust-txn'));
+      await saveState(); render();
+    }));
+    const delDealerBtn = app.querySelector('[data-del-dealer]');
+    if(delDealerBtn) delDealerBtn.addEventListener('click', async ()=>{
+      const id = delDealerBtn.getAttribute('data-del-dealer');
+      if(!confirm('Delete this dealer and all their entries? This cannot be undone.')) return;
+      state.dealers = state.dealers.filter(d=>d.id!==id);
+      state.dealerTxns = state.dealerTxns.filter(t=>t.dealerId!==id);
+      ui.view={name:'dealers'};
+      await saveState(); render();
+    });
+    const delCustBtn = app.querySelector('[data-del-customer]');
+    if(delCustBtn) delCustBtn.addEventListener('click', async ()=>{
+      const id = delCustBtn.getAttribute('data-del-customer');
+      if(!confirm('Delete this customer and all their entries? This cannot be undone.')) return;
+      state.customers = state.customers.filter(c=>c.id!==id);
+      state.customerTxns = state.customerTxns.filter(t=>t.customerId!==id);
+      state.rentItems = state.rentItems.filter(r=>r.customerId!==id);
+      ui.view={name:'customers'};
+      await saveState(); render();
+    });
+
+    // billing view
+    wireCustomerCombo(app, 'bill-customer-search', 'bill-customer-dropdown',
+      ()=> ui.billCustomerId, (id)=>{ ui.billCustomerId = id; });
+    const dateInput = app.querySelector('#bill-date');
+    if(dateInput) dateInput.addEventListener('change', ()=>{ ui.billDate = dateInput.value; });
+    const paidInput = app.querySelector('#bill-paid');
+    if(paidInput) paidInput.addEventListener('input', ()=>{ ui.billPaid = paidInput.value; updateBillGrandTotalDisplay(); });
+    if(app.querySelector('#bill-rows-body')){
+      rebuildBillTable();
+    }
+    const addRowBtn = app.querySelector('#add-bill-row');
+    if(addRowBtn) addRowBtn.addEventListener('click', ()=>{ addBillRow(); });
+    const addRows5Btn = app.querySelector('#add-bill-rows-5');
+    if(addRows5Btn) addRows5Btn.addEventListener('click', ()=>{
+      for(let i=0;i<5;i++){ ui.billRows.push({id:uid(), name:'', qty:1, rate:0}); }
+      rebuildBillTable();
+    });
+    const genBtn = app.querySelector('#generate-bill-btn');
+    if(genBtn) genBtn.addEventListener('click', async ()=>{
+      if(!ui.billCustomerId){ alert('Please select a customer first.'); return; }
+      const items = ui.billRows.filter(r=> r.name.trim()!=='').map(r=>({name:r.name.trim(), qty:Number(r.qty)||0, rate:Number(r.rate)||0, total:(Number(r.qty)||0)*(Number(r.rate)||0)}));
+      if(items.length===0){ alert('Add at least one item.'); return; }
+      const grandTotal = items.reduce((s,i)=> s+i.total, 0);
+      const paid = Math.max(0, Number(ui.billPaid)||0);
+      const remaining = grandTotal - paid;
+      state.billCounter += 1;
+      const billId = uid();
+      const bill = {id:billId, billNo:state.billCounter, customerId:ui.billCustomerId, date: ui.billDate||todayStr(), items, grandTotal, paid, remaining};
+      state.bills.push(bill);
+      const billCust = state.customers.find(c=>c.id===ui.billCustomerId);
+      const billNoteText = (billCust && billCust.category==='wholesale')
+        ? `${billCust.name} — Bill #${bill.billNo}`
+        : 'Bill items: '+items.map(i=>i.name).join(', ');
+      state.customerTxns.push({id:uid(), customerId:ui.billCustomerId, date:bill.date, type:'bill', amount:grandTotal, paidAtBilling:paid,
+        note:billNoteText+(paid>0.004? ' — '+fmt(paid)+' paid at billing':''), billNo:bill.billNo, billId});
+      ui.billRows=[{id:uid(), name:'', qty:1, rate:0}];
+      ui.billCustomerId=''; ui.billDate=''; ui.billPaid=0;
+      await saveState();
+      ui.view = {name:'billView', id:billId};
+      render();
+    });
+
+    // bill history navigation & search
+    app.querySelectorAll('[data-open-bill-category]').forEach(el=> el.addEventListener('click', ()=>{
+      ui.billHistorySearch='';
+      ui.view = {name:'billsCategory', category: el.getAttribute('data-open-bill-category')};
+      render();
+    }));
+    const billSearchInput = app.querySelector('#bill-history-search');
+    if(billSearchInput) billSearchInput.addEventListener('input', ()=>{
+      ui.billHistorySearch = billSearchInput.value;
+      const cat = ui.view.category;
+      app.querySelector('.main').innerHTML = viewBillHistoryCategory(cat);
+      attachHandlers();
+      const refocus = app.querySelector('#bill-history-search');
+      if(refocus){ refocus.focus(); refocus.selectionStart = refocus.selectionEnd = refocus.value.length; }
+    });
+
+    // ledgers
+    app.querySelectorAll('[data-open-ledger-category]').forEach(el=> el.addEventListener('click', ()=>{
+      ui.ledgerSearch=''; ui.ledgerEditId=null; ui.ledgerEditKind=null;
+      ui.view = {name:'ledgerCategory', category: el.getAttribute('data-open-ledger-category')};
+      render();
+    }));
+    app.querySelectorAll('[data-open-ledger-party]').forEach(el=> el.addEventListener('click', ()=>{
+      ui.ledgerEditId=null; ui.ledgerEditKind=null;
+      ui.view = {name:'ledgerParty', category: ui.view.category, partyId: el.getAttribute('data-open-ledger-party')};
+      render();
+    }));
+    app.querySelectorAll('[data-nav-ledger-category]').forEach(el=> el.addEventListener('click', ()=>{
+      ui.ledgerEditId=null; ui.ledgerEditKind=null;
+      ui.view = {name:'ledgerCategory', category: el.getAttribute('data-nav-ledger-category')};
+      render();
+    }));
+    const ledgerSearchInput = app.querySelector('#ledger-search');
+    if(ledgerSearchInput) ledgerSearchInput.addEventListener('input', ()=>{
+      ui.ledgerSearch = ledgerSearchInput.value;
+      app.querySelector('.main').innerHTML = viewLedgerCategory(ui.view.category);
+      attachHandlers();
+      const refocus = app.querySelector('#ledger-search');
+      if(refocus){ refocus.focus(); refocus.selectionStart = refocus.selectionEnd = refocus.value.length; }
+    });
+    const ledgerQuickForm = app.querySelector('#form-ledger-quick-add');
+    if(ledgerQuickForm) ledgerQuickForm.addEventListener('submit', async (e)=>{
+      e.preventDefault();
+      const f = new FormData(ledgerQuickForm);
+      const cat = ui.view.category;
+      const kind = cat==='dealer' ? 'dealer' : 'customer';
+      const partyId = ui.view.partyId;
+      if(!partyId){ return; }
+      const entry = {id:uid(), date:f.get('date'), type:f.get('type'), amount:Number(f.get('amount'))||0, note:(f.get('note')||'').trim()};
+      if(kind==='dealer'){ entry.dealerId=partyId; state.dealerTxns.push(entry); }
+      else { entry.customerId=partyId; state.customerTxns.push(entry); }
+      await saveState(); render();
+    });
+    app.querySelectorAll('[data-edit-ledger-txn]').forEach(el=> el.addEventListener('click', ()=>{
+      ui.ledgerEditId = el.getAttribute('data-edit-ledger-txn');
+      ui.ledgerEditKind = el.getAttribute('data-ledger-kind');
+      render();
+    }));
+    app.querySelectorAll('[data-cancel-ledger-edit]').forEach(el=> el.addEventListener('click', ()=>{
+      ui.ledgerEditId=null; ui.ledgerEditKind=null; render();
+    }));
+    app.querySelectorAll('[data-save-ledger-edit]').forEach(el=> el.addEventListener('click', async ()=>{
+      const txnId = el.getAttribute('data-save-ledger-edit');
+      const kind = el.getAttribute('data-ledger-kind');
+      const tr = el.closest('tr');
+      const date = tr.querySelector('.ledger-edit-date').value;
+      const type = tr.querySelector('.ledger-edit-type').value;
+      const note = tr.querySelector('.ledger-edit-note').value.trim();
+      const amount = Number(tr.querySelector('.ledger-edit-amount').value)||0;
+      const arr = kind==='dealer' ? state.dealerTxns : state.customerTxns;
+      const txn = arr.find(t=>t.id===txnId);
+      if(txn){ txn.date=date||txn.date; txn.type=type; txn.note=note; txn.amount=amount; }
+      ui.ledgerEditId=null; ui.ledgerEditKind=null;
+      await saveState(); render();
+    }));
+
+    // edit bill
+    app.querySelectorAll('[data-edit-bill]').forEach(el=> el.addEventListener('click', (e)=>{
+      e.stopPropagation();
+      ui.view = {name:'billEdit', id: el.getAttribute('data-edit-bill')}; render();
+    }));
+    app.querySelectorAll('[data-nav-bill-view]').forEach(el=> el.addEventListener('click', ()=>{
+      ui.view = {name:'billView', id: el.getAttribute('data-nav-bill-view')}; render();
+    }));
+    app.querySelectorAll('[data-cancel-edit-bill]').forEach(el=> el.addEventListener('click', ()=>{
+      ui.editBillId = null;
+      ui.view = {name:'billView', id: el.getAttribute('data-cancel-edit-bill')}; render();
+    }));
+    wireCustomerCombo(app, 'edit-bill-customer-search', 'edit-bill-customer-dropdown',
+      ()=> ui.editBillCustomerId, (id)=>{ ui.editBillCustomerId = id; });
+    const editDateInput = app.querySelector('#edit-bill-date');
+    if(editDateInput) editDateInput.addEventListener('change', ()=>{ ui.editBillDate = editDateInput.value; });
+    const editPaidInput = app.querySelector('#edit-bill-paid');
+    if(editPaidInput) editPaidInput.addEventListener('input', ()=>{ ui.editBillPaid = editPaidInput.value; updateEditBillGrandTotalDisplay(); });
+    if(app.querySelector('#edit-bill-rows-body')){ rebuildEditBillTable(); }
+    const editAddRowBtn = app.querySelector('#edit-add-bill-row');
+    if(editAddRowBtn) editAddRowBtn.addEventListener('click', ()=>{ addEditBillRow(); });
+    const saveEditBtn = app.querySelector('#save-edit-bill-btn');
+    if(saveEditBtn) saveEditBtn.addEventListener('click', async ()=>{
+      const billIdBeingEdited = ui.view.id;
+      const bill = state.bills.find(x=>x.id===billIdBeingEdited);
+      if(!bill) return;
+      if(!ui.editBillCustomerId){ alert('Please select a customer.'); return; }
+      const items = ui.editBillRows.filter(r=> r.name.trim()!=='').map(r=>({name:r.name.trim(), qty:Number(r.qty)||0, rate:Number(r.rate)||0, total:(Number(r.qty)||0)*(Number(r.rate)||0)}));
+      if(items.length===0){ alert('Add at least one item.'); return; }
+      const grandTotal = items.reduce((s,i)=> s+i.total, 0);
+      const paid = Math.max(0, Number(ui.editBillPaid)||0);
+      const remaining = grandTotal - paid;
+
+      // remove old ledger entries linked to this bill (match by billId, falling back to billNo for older bills), then re-add fresh ones
+      state.customerTxns = state.customerTxns.filter(t=> t.billId !== billIdBeingEdited && t.billNo !== bill.billNo);
+      bill.customerId = ui.editBillCustomerId;
+      bill.date = ui.editBillDate || bill.date;
+      bill.items = items;
+      bill.grandTotal = grandTotal;
+      bill.paid = paid;
+      bill.remaining = remaining;
+      const editBillCust = state.customers.find(c=>c.id===bill.customerId);
+      const editBillNoteText = (editBillCust && editBillCust.category==='wholesale')
+        ? `${editBillCust.name} — Bill #${bill.billNo}`
+        : 'Bill items: '+items.map(i=>i.name).join(', ');
+      state.customerTxns.push({id:uid(), customerId:bill.customerId, date:bill.date, type:'bill', amount:grandTotal, paidAtBilling:paid,
+        note:editBillNoteText+(paid>0.004? ' — '+fmt(paid)+' paid at billing':''), billNo:bill.billNo, billId:bill.id});
+      ui.editBillId = null;
+      await saveState();
+      ui.view = {name:'billView', id:bill.id};
+      render();
+    });
+
+    // settings
+    const settingsForm = app.querySelector('#form-settings');
+    if(settingsForm) settingsForm.addEventListener('submit', async (e)=>{
+      e.preventDefault();
+      const f = new FormData(settingsForm);
+      state.shopInfo = {name:f.get('name').trim(), address:f.get('address').trim(), phone:f.get('phone').trim(), panNo:f.get('panNo').trim()};
+      await saveState(); render();
+    });
+    const resetBtn = app.querySelector('#reset-data-btn');
+    if(resetBtn) resetBtn.addEventListener('click', async ()=>{
+      if(!confirm('This will permanently erase all shop data. Continue?')) return;
+      state = defaultState();
+      await saveState();
+      ui.view={name:'dashboard'};
+      render();
+    });
+    const exportBtn = app.querySelector('#export-data-btn');
+    if(exportBtn) exportBtn.addEventListener('click', ()=>{
+      const blob = new Blob([JSON.stringify(state, null, 2)], {type:'application/json'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const stamp = new Date().toISOString().slice(0,10);
+      a.href = url;
+      a.download = `shop-backup-${stamp}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    });
+    const importBtn = app.querySelector('#import-data-btn');
+    const importInput = app.querySelector('#import-data-input');
+    if(importBtn && importInput){
+      importBtn.addEventListener('click', ()=> importInput.click());
+      importInput.addEventListener('change', ()=>{
+        const file = importInput.files[0];
+        if(!file) return;
+        const reader = new FileReader();
+        reader.onload = async ()=>{
+          try{
+            const parsed = JSON.parse(reader.result);
+            if(!parsed || typeof parsed !== 'object') throw new Error('invalid file');
+            if(!confirm('This will replace all current data with the backup file. Continue?')) return;
+            state = Object.assign(defaultState(), parsed);
+            await saveState();
+            ui.view={name:'dashboard'};
+            render();
+            alert('Backup restored successfully.');
+          }catch(e){
+            alert('Could not read this file — please choose a valid backup file.');
+          }
+          importInput.value = '';
+        };
+        reader.readAsText(file);
+      });
+    }
+
+    // print bill
+    const printBtn = app.querySelector('[data-print-bill]');
+    if(printBtn) printBtn.addEventListener('click', ()=>{
+      const b = state.bills.find(x=>x.id===printBtn.getAttribute('data-print-bill'));
+      const area = document.getElementById('print-area');
+      area.innerHTML = billHtmlBody(b);
+      window.print();
+    });
+
+    // print / download ledger statement
+    const printLedgerBtn = app.querySelector('[data-print-ledger]');
+    if(printLedgerBtn) printLedgerBtn.addEventListener('click', ()=>{
+      const area = document.getElementById('print-area');
+      area.innerHTML = ledgerPartyPrintHtml(ui.view.category, ui.view.partyId);
+      window.print();
+    });
+  }
+
+  // one-time cleanup for data saved before the bill+payment double-entry fix:
+  // merges the separate 'payment' entry created at billing time back into its 'bill' entry's paidAtBilling field
+  function migrateBillLedgerEntries(){
+    let changed = false;
+    state.bills.forEach(b=>{
+      const billTxn = state.customerTxns.find(t=> t.billId===b.id && t.type==='bill');
+      if(billTxn && billTxn.paidAtBilling==null){
+        billTxn.paidAtBilling = Number(b.paid)||0;
+        changed = true;
+      }
+      const before = state.customerTxns.length;
+      state.customerTxns = state.customerTxns.filter(t=> !(t.billId===b.id && t.type==='payment'));
+      if(state.customerTxns.length !== before) changed = true;
+    });
+    return changed;
+  }
+
+  // ---- init ----
+  (async function init(){
+    state = await loadState();
+    if(migrateBillLedgerEntries()) await saveState();
+    render();
+  })();
+})();
+</script>

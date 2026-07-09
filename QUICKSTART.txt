@@ -1,0 +1,94 @@
+QUICK START - SHOP MANAGER SYSTEM
+==================================
+
+STEP 1: Install Node.js
+------------------------
+If you don't have Node.js installed:
+- Go to https://nodejs.org
+- Download the LTS version
+- Run the installer and follow prompts
+
+STEP 2: Install Dependencies
+------------------------------
+Open Command Prompt/PowerShell and run:
+
+    cd "account management system"
+    npm install
+
+This will download and install all required packages.
+Wait for it to complete (may take 2-3 minutes).
+
+STEP 3: Start the Server
+------------------------
+In the same terminal, run:
+
+    npm start
+
+You should see this message:
+    🛍️ Shop Manager running on http://localhost:3000
+    📱 Open the app in your browser to get started!
+
+STEP 4: Open in Browser
+------------------------
+Open your web browser and go to:
+    http://localhost:3000
+
+That's it! Your shop manager is now running!
+
+WHAT'S NEW
+==========
+✅ Data is saved in a local database (shop_data.db)
+✅ Data persists even after closing the browser
+✅ Multiple people can access from different devices on your network*
+✅ Full transaction history and ledger tracking
+✅ Bill generation and printing
+
+*To access from another computer on same network:
+   Replace 'localhost' with your computer's IP (e.g., 192.168.1.100:3000)
+
+STOPPING THE SERVER
+====================
+Press Ctrl+C in the terminal where the server is running.
+
+TROUBLESHOOTING
+===============
+
+Q: Port 3000 is already in use
+A: Another app is using port 3000. Edit server.js and change:
+   const PORT = 3000;  →  const PORT = 3001;
+
+Q: "npm command not found"
+A: Node.js not installed properly. Reinstall from https://nodejs.org
+
+Q: Database errors
+A: Delete shop_data.db and restart the server - it will recreate automatically
+
+Q: Connection refused error
+A: Make sure you ran "npm start" and it shows the success message
+
+FILES CREATED
+=============
+- server.js          : Backend server
+- index.html         : Web interface (open this in browser)
+- package.json       : Dependencies list
+- shop_data.db       : Database (auto-created)
+- README.md          : Full documentation
+- QUICKSTART.txt     : This file
+
+FEATURES
+========
+• Dashboard with summary
+• Dealers management
+• Customers management
+• Create bills with numbering
+• Complete ledger tracking
+• Goods on rent tracking
+• Print/PDF bills and statements
+• Bikram Sambat date support
+• Persistent data storage
+
+NEED HELP?
+==========
+See README.md for full documentation and API details.
+
+Happy managing! 🛍️
