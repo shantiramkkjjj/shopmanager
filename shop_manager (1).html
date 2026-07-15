@@ -65,10 +65,12 @@
   .bill-table td{padding:3px 4px; border-bottom:1px solid var(--line); vertical-align:middle;}
   .bill-table td.num-col{width:34px; text-align:center; font-size:12px; color:var(--ink-faint);}
   .bill-table td.qty-col, .bill-table td.rate-col{width:90px;}
+  .bill-table td.discount-col{width:90px;}
   .bill-table td.total-col{width:110px; text-align:right; font-family:'IBM Plex Mono',monospace; font-size:13px; padding-right:8px;}
   .bill-table td.del-col{width:30px; text-align:center;}
   .bill-table input{width:100%; padding:6px 7px; font-size:13px;}
   .bill-table input.qty-input, .bill-table input.rate-input{text-align:right;}
+  .bill-table input.discount-input{text-align:right;}
   .bill-table tr:hover td{background:rgba(168,118,62,0.05);}
   #bill-rows-body tr:focus-within{background:rgba(168,118,62,0.08);}
   @media print{
@@ -457,7 +459,7 @@
 
   // ---- BILLING ----
   function viewBilling(){
-    if(ui.billRows.length===0) ui.billRows=[{id:uid(), name:'', qty:1, rate:0}];
+    if(ui.billRows.length===0) ui.billRows=[{id:uid(), name:'', qty:1, rate:0, discount:0}];
     if(!ui.billDate) ui.billDate = todayStr();
     const grand = billGrandTotal();
     const remaining = grand - (Number(ui.billPaid)||0);
@@ -472,7 +474,7 @@
         </div>
         <p style="font-size:11.5px;color:var(--ink-faint);margin:0 0 8px;">Tip: press Enter to jump to the next box (a new row is added automatically after the last one). You can also paste rows copied from Excel straight into the item box.</p>
         <table class="bill-table">
-          <thead><tr><th class="num-col">#</th><th>Item</th><th class="qty-col">Qty</th><th class="rate-col">Rate</th><th class="total-col">Total</th><th class="del-col"></th></tr></thead>
+          <thead><tr><th class="num-col">#</th><th>Item</th><th class="qty-col">Qty</th><th class="rate-col">Rate</th><th class="discount-col">Discount%</th><th class="total-col">Total</th><th class="del-col"></th></tr></thead>
           <tbody id="bill-rows-body"></tbody>
         </table>
         <div class="row" style="margin-top:8px;">
@@ -570,7 +572,13 @@
     });
   }
 
-  function billRowTotal(r){ return (Number(r.qty)||0) * (Number(r.rate)||0); }
+  function billRowTotal(r){
+    const qty = Number(r.qty)||0;
+    const rate = Number(r.rate)||0;
+    const disc = Number(r.discount)||0;
+    const eff = rate * (1 - Math.min(Math.max(disc,0),100)/100);
+    return qty * eff;
+  }
   function billGrandTotal(){ return ui.billRows.reduce((s,r)=> s + billRowTotal(r), 0); }
   function updateBillGrandTotalDisplay(){
     const el = document.getElementById('bill-grand-total');
@@ -599,12 +607,14 @@
       <td><input class="name-input" placeholder="Item name" value="${esc(row.name)}"></td>
       <td class="qty-col"><input class="qty-input" type="number" min="0" step="1" value="${row.qty}"></td>
       <td class="rate-col"><input class="rate-input" type="number" min="0" step="0.01" value="${row.rate}" placeholder="0.00"></td>
+      <td class="discount-col"><input class="discount-input" type="number" min="0" max="100" step="0.01" value="${row.discount||0}" placeholder="0"></td>
       <td class="total-col">${fmt(billRowTotal(row))}</td>
       <td class="del-col"><button class="link" title="remove row" style="font-size:15px;">&times;</button></td>
     `;
     const nameInput = tr.querySelector('.name-input');
     const qtyInput = tr.querySelector('.qty-input');
     const rateInput = tr.querySelector('.rate-input');
+    const discountInput = tr.querySelector('.discount-input');
     const totalCell = tr.querySelector('.total-col');
     const delBtn = tr.querySelector('.del-col button');
 
@@ -615,6 +625,7 @@
     nameInput.addEventListener('input', ()=>{ row.name = nameInput.value; });
     qtyInput.addEventListener('input', ()=>{ row.qty = qtyInput.value; refreshTotal(); });
     rateInput.addEventListener('input', ()=>{ row.rate = rateInput.value; refreshTotal(); });
+    if(discountInput) discountInput.addEventListener('input', ()=>{ row.discount = discountInput.value; refreshTotal(); });
 
     delBtn.addEventListener('click', ()=>{
       ui.billRows = ui.billRows.filter(r=> r.id!==row.id);
@@ -659,10 +670,11 @@
         const parts = line.split('\t');
         let targetRow;
         if(i===0){ targetRow = row; }
-        else { targetRow = {id:uid(), name:'', qty:1, rate:0}; ui.billRows.push(targetRow); }
+        else { targetRow = {id:uid(), name:'', qty:1, rate:0, discount:0}; ui.billRows.push(targetRow); }
         if(parts[0]!==undefined) targetRow.name = parts[0].trim();
         if(parts[1]!==undefined && parts[1].trim()!=='') targetRow.qty = Number(parts[1].trim())||targetRow.qty;
         if(parts[2]!==undefined && parts[2].trim()!=='') targetRow.rate = Number(parts[2].trim().replace(/[^0-9.\-]/g,''))||targetRow.rate;
+        if(parts[3]!==undefined && parts[3].trim()!=='') targetRow.discount = Number(parts[3].trim().replace(/[^0-9.\-]/g,''))||targetRow.discount;
       });
       rebuildBillTable();
     });
@@ -670,7 +682,7 @@
     return tr;
   }
   function addBillRow(){
-    const row = {id:uid(), name:'', qty:1, rate:0};
+    const row = {id:uid(), name:'', qty:1, rate:0, discount:0};
     ui.billRows.push(row);
     const body = document.getElementById('bill-rows-body');
     if(body){
@@ -1017,12 +1029,12 @@
     if(!b){ ui.view={name:'bills'}; return viewBillHistoryHome(); }
     if(ui.editBillId !== id){
       ui.editBillId = id;
-      ui.editBillRows = b.items.map(it=>({id:uid(), name:it.name, qty:it.qty, rate:it.rate}));
+      ui.editBillRows = b.items.map(it=>({id:uid(), name:it.name, qty:it.qty, rate:it.rate, discount: it.discount || 0}));
       ui.editBillPaid = b.paid||0;
       ui.editBillDate = b.date;
       ui.editBillCustomerId = b.customerId;
     }
-    if(ui.editBillRows.length===0) ui.editBillRows=[{id:uid(), name:'', qty:1, rate:0}];
+    if(ui.editBillRows.length===0) ui.editBillRows=[{id:uid(), name:'', qty:1, rate:0, discount:0}];
     const grand = editBillGrandTotal();
     const remaining = grand - (Number(ui.editBillPaid)||0);
     return `
@@ -1036,7 +1048,7 @@
           <div class="field"><label>Bill date</label><input type="date" id="edit-bill-date" value="${ui.editBillDate}"><small class="bs-hint" style="font-size:10.5px;color:var(--ink-faint);"></small></div>
         </div>
         <table class="bill-table">
-          <thead><tr><th class="num-col">#</th><th>Item</th><th class="qty-col">Qty</th><th class="rate-col">Rate</th><th class="total-col">Total</th><th class="del-col"></th></tr></thead>
+          <thead><tr><th class="num-col">#</th><th>Item</th><th class="qty-col">Qty</th><th class="rate-col">Rate</th><th class="discount-col">Discount%</th><th class="total-col">Total</th><th class="del-col"></th></tr></thead>
           <tbody id="edit-bill-rows-body"></tbody>
         </table>
         <div class="row" style="margin-top:8px;">
@@ -1063,7 +1075,13 @@
     `;
   }
 
-  function editBillRowTotal(r){ return (Number(r.qty)||0) * (Number(r.rate)||0); }
+  function editBillRowTotal(r){
+    const qty = Number(r.qty)||0;
+    const rate = Number(r.rate)||0;
+    const disc = Number(r.discount)||0;
+    const eff = rate * (1 - Math.min(Math.max(disc,0),100)/100);
+    return qty * eff;
+  }
   function editBillGrandTotal(){ return ui.editBillRows.reduce((s,r)=> s + editBillRowTotal(r), 0); }
   function updateEditBillGrandTotalDisplay(){
     const el = document.getElementById('edit-bill-grand-total');
@@ -1089,18 +1107,21 @@
       <td><input class="name-input" placeholder="Item name" value="${esc(row.name)}"></td>
       <td class="qty-col"><input class="qty-input" type="number" min="0" step="1" value="${row.qty}"></td>
       <td class="rate-col"><input class="rate-input" type="number" min="0" step="0.01" value="${row.rate}" placeholder="0.00"></td>
+      <td class="discount-col"><input class="discount-input" type="number" min="0" max="100" step="0.01" value="${row.discount||0}" placeholder="0"></td>
       <td class="total-col">${fmt(editBillRowTotal(row))}</td>
       <td class="del-col"><button class="link" title="remove row" style="font-size:15px;">&times;</button></td>
     `;
     const nameInput = tr.querySelector('.name-input');
     const qtyInput = tr.querySelector('.qty-input');
     const rateInput = tr.querySelector('.rate-input');
+    const discountInput = tr.querySelector('.discount-input');
     const totalCell = tr.querySelector('.total-col');
     const delBtn = tr.querySelector('.del-col button');
     function refreshTotal(){ totalCell.textContent = fmt(editBillRowTotal(row)); updateEditBillGrandTotalDisplay(); }
     nameInput.addEventListener('input', ()=>{ row.name = nameInput.value; });
     qtyInput.addEventListener('input', ()=>{ row.qty = qtyInput.value; refreshTotal(); });
     rateInput.addEventListener('input', ()=>{ row.rate = rateInput.value; refreshTotal(); });
+    if(discountInput) discountInput.addEventListener('input', ()=>{ row.discount = discountInput.value; refreshTotal(); });
     delBtn.addEventListener('click', ()=>{
       ui.editBillRows = ui.editBillRows.filter(r=> r.id!==row.id);
       tr.remove();
@@ -1111,7 +1132,7 @@
     return tr;
   }
   function addEditBillRow(){
-    const row = {id:uid(), name:'', qty:1, rate:0};
+    const row = {id:uid(), name:'', qty:1, rate:0, discount:0};
     ui.editBillRows.push(row);
     const body = document.getElementById('edit-bill-rows-body');
     if(body){
@@ -1297,13 +1318,19 @@
     if(addRowBtn) addRowBtn.addEventListener('click', ()=>{ addBillRow(); });
     const addRows5Btn = app.querySelector('#add-bill-rows-5');
     if(addRows5Btn) addRows5Btn.addEventListener('click', ()=>{
-      for(let i=0;i<5;i++){ ui.billRows.push({id:uid(), name:'', qty:1, rate:0}); }
+      for(let i=0;i<5;i++){ ui.billRows.push({id:uid(), name:'', qty:1, rate:0, discount:0}); }
       rebuildBillTable();
     });
     const genBtn = app.querySelector('#generate-bill-btn');
     if(genBtn) genBtn.addEventListener('click', async ()=>{
       if(!ui.billCustomerId){ alert('Please select a customer first.'); return; }
-      const items = ui.billRows.filter(r=> r.name.trim()!=='').map(r=>({name:r.name.trim(), qty:Number(r.qty)||0, rate:Number(r.rate)||0, total:(Number(r.qty)||0)*(Number(r.rate)||0)}));
+      const items = ui.billRows.filter(r=> r.name.trim()!=='').map(r=>{
+        const qty = Number(r.qty)||0;
+        const rate = Number(r.rate)||0;
+        const disc = Number(r.discount)||0;
+        const eff = rate * (1 - Math.min(Math.max(disc,0),100)/100);
+        return {name:r.name.trim(), qty:qty, rate:rate, discount:disc, total: qty * eff};
+      });
       if(items.length===0){ alert('Add at least one item.'); return; }
       const grandTotal = items.reduce((s,i)=> s+i.total, 0);
       const paid = Math.max(0, Number(ui.billPaid)||0);
@@ -1318,7 +1345,7 @@
         : 'Bill items: '+items.map(i=>i.name).join(', ');
       state.customerTxns.push({id:uid(), customerId:ui.billCustomerId, date:bill.date, type:'bill', amount:grandTotal, paidAtBilling:paid,
         note:billNoteText+(paid>0.004? ' — '+fmt(paid)+' paid at billing':''), billNo:bill.billNo, billId});
-      ui.billRows=[{id:uid(), name:'', qty:1, rate:0}];
+      ui.billRows=[{id:uid(), name:'', qty:1, rate:0, discount:0}];
       ui.billCustomerId=''; ui.billDate=''; ui.billPaid=0;
       await saveState();
       ui.view = {name:'billView', id:billId};
@@ -1428,7 +1455,13 @@
       const bill = state.bills.find(x=>x.id===billIdBeingEdited);
       if(!bill) return;
       if(!ui.editBillCustomerId){ alert('Please select a customer.'); return; }
-      const items = ui.editBillRows.filter(r=> r.name.trim()!=='').map(r=>({name:r.name.trim(), qty:Number(r.qty)||0, rate:Number(r.rate)||0, total:(Number(r.qty)||0)*(Number(r.rate)||0)}));
+      const items = ui.editBillRows.filter(r=> r.name.trim()!=='').map(r=>{
+        const qty = Number(r.qty)||0;
+        const rate = Number(r.rate)||0;
+        const disc = Number(r.discount)||0;
+        const eff = rate * (1 - Math.min(Math.max(disc,0),100)/100);
+        return {name:r.name.trim(), qty:qty, rate:rate, discount:disc, total: qty * eff};
+      });
       if(items.length===0){ alert('Add at least one item.'); return; }
       const grandTotal = items.reduce((s,i)=> s+i.total, 0);
       const paid = Math.max(0, Number(ui.editBillPaid)||0);

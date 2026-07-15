@@ -87,9 +87,24 @@ function initializeDatabase() {
         FOREIGN KEY (customerId) REFERENCES customers(id)
       )
     `);
+    db.all(`PRAGMA table_info(customers)`, (err, cols) => {
+      if (!err && Array.isArray(cols) && !cols.find(c => c.name === 'billSection')) {
+        db.run(`ALTER TABLE customers ADD COLUMN billSection TEXT DEFAULT 'normal'`);
+      }
+    });
+
     db.all(`PRAGMA table_info(customer_txns)`, (err, cols) => {
       if (!err && Array.isArray(cols) && !cols.find(c => c.name === 'billId')) {
         db.run(`ALTER TABLE customer_txns ADD COLUMN billId TEXT`);
+      }
+      if (!err && Array.isArray(cols) && !cols.find(c => c.name === 'billSection')) {
+        db.run(`ALTER TABLE customer_txns ADD COLUMN billSection TEXT DEFAULT 'normal'`);
+      }
+    });
+
+    db.all(`PRAGMA table_info(bills)`, (err, cols) => {
+      if (!err && Array.isArray(cols) && !cols.find(c => c.name === 'billSection')) {
+        db.run(`ALTER TABLE bills ADD COLUMN billSection TEXT DEFAULT 'normal'`);
       }
     });
 
@@ -103,10 +118,16 @@ function initializeDatabase() {
         paidAtBilling REAL,
         totalAmount REAL,
         items TEXT,
+        discount REAL DEFAULT 0,
         createdAt DATETIME DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY (customerId) REFERENCES customers(id)
       )
     `);
+    db.all(`PRAGMA table_info(bills)`, (err, cols) => {
+      if (!err && Array.isArray(cols) && !cols.find(c => c.name === 'discount')) {
+        db.run(`ALTER TABLE bills ADD COLUMN discount REAL DEFAULT 0`);
+      }
+    });
 
     // Bill Counter
     db.run(`
@@ -213,13 +234,26 @@ app.get('/api/customers', (req, res) => {
 });
 
 app.post('/api/customers', (req, res) => {
-  const { id, name, phone, category } = req.body;
+  const { id, name, phone, category, billSection } = req.body;
   db.run(
-    'INSERT INTO customers (id, name, phone, category) VALUES (?, ?, ?, ?)',
-    [id, name, phone, category],
+    'INSERT INTO customers (id, name, phone, category, billSection) VALUES (?, ?, ?, ?, ?)',
+    [id, name, phone, category, billSection || 'normal'],
     function (err) {
       if (err) return res.status(500).json({ error: err.message });
-      res.json({ id, name, phone, category });
+      res.json({ id, name, phone, category, billSection: billSection || 'normal' });
+    }
+  );
+});
+
+app.put('/api/customers/:id', (req, res) => {
+  const { id } = req.params;
+  const { name, phone, category, billSection } = req.body;
+  db.run(
+    'UPDATE customers SET name = ?, phone = ?, category = ?, billSection = ? WHERE id = ?',
+    [name, phone, category, billSection || 'normal', id],
+    function (err) {
+      if (err) return res.status(500).json({ error: err.message });
+      res.json({ success: true });
     }
   );
 });
@@ -243,23 +277,23 @@ app.get('/api/customer-txns', (req, res) => {
 });
 
 app.post('/api/customer-txns', (req, res) => {
-  const { id, customerId, type, amount, date, note, billNo, paidAtBilling, billId } = req.body;
+  const { id, customerId, type, amount, date, note, billNo, paidAtBilling, billId, billSection } = req.body;
   db.run(
-    'INSERT INTO customer_txns (id, customerId, type, amount, date, note, billNo, paidAtBilling, billId) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    [id, customerId, type, amount, date, note, billNo, paidAtBilling, billId],
+    'INSERT INTO customer_txns (id, customerId, type, amount, date, note, billNo, paidAtBilling, billId, billSection) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [id, customerId, type, amount, date, note, billNo, paidAtBilling, billId, billSection || 'normal'],
     function (err) {
       if (err) return res.status(500).json({ error: err.message });
-      res.json({ id, customerId, type, amount, date, note, billNo, paidAtBilling, billId });
+      res.json({ id, customerId, type, amount, date, note, billNo, paidAtBilling, billId, billSection: billSection || 'normal' });
     }
   );
 });
 
 app.put('/api/customer-txns/:id', (req, res) => {
   const { id } = req.params;
-  const { customerId, type, amount, date, note, billNo, paidAtBilling, billId } = req.body;
+  const { customerId, type, amount, date, note, billNo, paidAtBilling, billId, billSection } = req.body;
   db.run(
-    'UPDATE customer_txns SET customerId = ?, type = ?, amount = ?, date = ?, note = ?, billNo = ?, paidAtBilling = ?, billId = ? WHERE id = ?',
-    [customerId, type, amount, date, note, billNo, paidAtBilling, billId, id],
+    'UPDATE customer_txns SET customerId = ?, type = ?, amount = ?, date = ?, note = ?, billNo = ?, paidAtBilling = ?, billId = ?, billSection = ? WHERE id = ?',
+    [customerId, type, amount, date, note, billNo, paidAtBilling, billId, billSection || 'normal', id],
     function (err) {
       if (err) return res.status(500).json({ error: err.message });
       res.json({ success: true });
@@ -296,23 +330,48 @@ app.get('/api/bills', (req, res) => {
 });
 
 app.post('/api/bills', (req, res) => {
-  const { id, customerId, date, paidAtBilling, totalAmount, items, paid, grandTotal } = req.body;
+  const { id, customerId, date, paidAtBilling, totalAmount, items, paid, grandTotal, billSection, discount } = req.body;
   const normalizedItems = items || [];
   const computedGrandTotal = (normalizedItems || []).reduce((sum, it) => sum + ((Number(it.total) || 0) || ((Number(it.qty) || 0) * (Number(it.rate) || 0))), 0);
   const normalizedPaid = Number(paidAtBilling ?? paid ?? 0);
-  const normalizedTotal = Number(totalAmount ?? grandTotal ?? computedGrandTotal ?? 0);
+  const normalizedDiscount = Number(discount ?? 0);
+  const discountAmount = computedGrandTotal * (normalizedDiscount / 100);
+  const normalizedTotal = Number(totalAmount ?? grandTotal ?? (computedGrandTotal - discountAmount) ?? 0);
   
   db.get('SELECT counter FROM bill_counter LIMIT 1', (err, row) => {
     if (err) return res.status(500).json({ error: err.message });
     const billNo = (row?.counter || 0) + 1;
     
     db.run(
-      'INSERT INTO bills (id, billNo, customerId, date, paidAtBilling, totalAmount, items) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [id, billNo, customerId, date, normalizedPaid, normalizedTotal, JSON.stringify(normalizedItems)],
+      'INSERT INTO bills (id, billNo, customerId, date, paidAtBilling, totalAmount, items, discount, billSection) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [id, billNo, customerId, date, normalizedPaid, normalizedTotal, JSON.stringify(normalizedItems), normalizedDiscount, billSection || 'normal'],
       function (err) {
         if (err) return res.status(500).json({ error: err.message });
         db.run('UPDATE bill_counter SET counter = ? WHERE id = 1', [billNo]);
-        res.json({ id, billNo, customerId, date, paidAtBilling: normalizedPaid, totalAmount: normalizedTotal, items: normalizedItems });
+        // Ensure there is a corresponding ledger entry (customer_txns) for this bill.
+        const txnId = id + '-txn';
+        db.get('SELECT id FROM customer_txns WHERE billId = ?', [id], (txnErr, existing) => {
+          if (txnErr) {
+            // log but still respond
+            console.error('Error checking existing txn for bill:', txnErr);
+            return res.json({ id, billNo, customerId, date, paidAtBilling: normalizedPaid, totalAmount: normalizedTotal, items: normalizedItems, billSection: billSection || 'normal' });
+          }
+          if (existing && existing.id) {
+            // already exists, do nothing
+            return res.json({ id, billNo, customerId, date, paidAtBilling: normalizedPaid, totalAmount: normalizedTotal, items: normalizedItems, billSection: billSection || 'normal' });
+          }
+          const note = `Bill #${billNo}`;
+          console.log('Inserting customer_txn for bill', id, 'txnId', txnId, 'customerId', customerId, 'amount', normalizedTotal, 'billSection', billSection || 'normal');
+          db.run(
+            'INSERT INTO customer_txns (id, customerId, type, amount, date, note, billNo, paidAtBilling, billId, billSection) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [txnId, customerId, 'bill', normalizedTotal, date, note, billNo, normalizedPaid, id, billSection || 'normal'],
+            function (iErr) {
+              if (iErr) console.error('Failed to insert customer_txn for bill:', iErr);
+              else console.log('Inserted customer_txn', txnId);
+              return res.json({ id, billNo, customerId, date, paidAtBilling: normalizedPaid, totalAmount: normalizedTotal, items: normalizedItems, billSection: billSection || 'normal' });
+            }
+          );
+        });
       }
     );
   });
@@ -339,14 +398,55 @@ app.get('/api/bills/:id', (req, res) => {
 
 app.put('/api/bills/:id', (req, res) => {
   const { id } = req.params;
-  const { customerId, date, paidAtBilling, totalAmount, items } = req.body;
+  const { customerId, date, paidAtBilling, totalAmount, items, billSection, discount } = req.body;
   
   db.run(
-    'UPDATE bills SET customerId = ?, date = ?, paidAtBilling = ?, totalAmount = ?, items = ? WHERE id = ?',
-    [customerId, date, paidAtBilling, totalAmount, JSON.stringify(items), id],
+    'UPDATE bills SET customerId = ?, date = ?, paidAtBilling = ?, totalAmount = ?, items = ?, discount = ?, billSection = ? WHERE id = ?',
+    [customerId, date, paidAtBilling, totalAmount, JSON.stringify(items), Number(discount) || 0, billSection || 'normal', id],
     function (err) {
       if (err) return res.status(500).json({ error: err.message });
-      res.json({ success: true });
+      // Update or create corresponding customer_txns entry for this bill
+      db.get('SELECT id FROM customer_txns WHERE billId = ?', [id], (txnErr, txnRow) => {
+        if (txnErr) {
+          console.error('Error fetching txn for bill update:', txnErr);
+          return res.json({ success: true });
+        }
+        const payload = {
+          customerId,
+          type: 'bill',
+          amount: Number(totalAmount) || 0,
+          date: date,
+          note: `Bill #${id}`,
+          billNo: null,
+          paidAtBilling: Number(paidAtBilling) || 0,
+          billId: id,
+          billSection: billSection || 'normal'
+        };
+        // Try to determine billNo from bills table
+        db.get('SELECT billNo FROM bills WHERE id = ?', [id], (bErr, bRow) => {
+          if (!bErr && bRow && bRow.billNo) payload.billNo = bRow.billNo;
+          if (txnRow && txnRow.id) {
+            db.run(
+              'UPDATE customer_txns SET customerId = ?, type = ?, amount = ?, date = ?, note = ?, billNo = ?, paidAtBilling = ?, billSection = ? WHERE id = ?',
+              [payload.customerId, payload.type, payload.amount, payload.date, payload.note, payload.billNo, payload.paidAtBilling, payload.billSection, txnRow.id],
+              function (uErr) {
+                if (uErr) console.error('Failed to update customer_txn for bill:', uErr);
+                return res.json({ success: true });
+              }
+            );
+          } else {
+            const newTxnId = id + '-txn';
+            db.run(
+              'INSERT INTO customer_txns (id, customerId, type, amount, date, note, billNo, paidAtBilling, billId, billSection) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+              [newTxnId, payload.customerId, payload.type, payload.amount, payload.date, payload.note, payload.billNo, payload.paidAtBilling, payload.billId, payload.billSection],
+              function (iErr) {
+                if (iErr) console.error('Failed to insert customer_txn for bill update:', iErr);
+                return res.json({ success: true });
+              }
+            );
+          }
+        });
+      });
     }
   );
 });

@@ -70,12 +70,11 @@
   .empty{color:var(--ink-faint); font-size:13px; padding:16px 0; text-align:center;}
   .pill{display:inline-block; font-size:11px; padding:2px 8px; border-radius:20px; font-weight:600;}
   .pill.wholesale{background:#E4E9F5; color:#33456B;}
-  .pill.retail{background:#F0E6D6; color:#6B4E23;}
   .bill-table{table-layout:fixed;}
   .bill-table th{font-size:11px; text-transform:uppercase; letter-spacing:0.05em; color:var(--ink-faint); text-align:left; padding:4px 6px; border-bottom:2px solid var(--ink);}
   .bill-table td{padding:3px 4px; border-bottom:1px solid var(--line); vertical-align:middle;}
   .bill-table td.num-col{width:34px; text-align:center; font-size:12px; color:var(--ink-faint);}
-  .bill-table td.qty-col, .bill-table td.rate-col{width:90px;}
+  .bill-table td.qty-col, .bill-table td.rate-col, .bill-table td.discount-col{width:90px;}
   .bill-table td.total-col{width:110px; text-align:right; font-family:'IBM Plex Mono',monospace; font-size:13px; padding-right:8px;}
   .bill-table td.del-col{width:30px; text-align:center;}
   .bill-table input{width:100%; padding:6px 7px; font-size:13px;}
@@ -147,7 +146,7 @@
     .bill-table th{padding:3px 4px; font-size:10px;}
     .bill-table td{padding:2px 3px; font-size:11px;}
     .bill-table td.num-col{width:28px; font-size:11px;}
-    .bill-table td.qty-col, .bill-table td.rate-col{width:60px;}
+    .bill-table td.qty-col, .bill-table td.rate-col, .bill-table td.discount-col{width:60px;}
     .bill-table td.total-col{width:80px; font-size:11px;}
     .bill-table input{padding:4px 5px; font-size:11px;}
     .bill-table td.del-col{width:24px;}
@@ -213,8 +212,8 @@
 (function(){
   const API_BASE = '/api';
   let state = null;
-  let ui = { view:{name:'dashboard'}, showAddDealer:false, showAddCustomer:false, custFilter:'all', dealerSearch:'', customerSearch:'', billRows:[], billCustomerId:'', billDate:'', billPaid:'',
-    billHistorySearch:'', editBillRows:[], editBillPaid:0, editBillDate:'', editBillCustomerId:'', editBillId:null,
+  let ui = { view:{name:'dashboard'}, showAddDealer:false, showAddCustomer:false, custFilter:'all', dealerSearch:'', customerSearch:'', customerSort:'default', dealerSort:'default', billRows:[], billCustomerId:'', billDate:'', billPaid:'', billSection:'normal',
+    billHistorySearch:'', editBillRows:[], editBillPaid:0, editBillDate:'', editBillCustomerId:'', editBillId:null, editBillSection:'normal',
     ledgerSearch:'', ledgerEditId:null, ledgerEditKind:null };
 
   window.__onBsReady = ()=>{ if(state) render(); };
@@ -306,6 +305,10 @@
     return state.customerTxns.filter(t=>t.customerId===customerId)
       .reduce((b,t)=> b + customerTxnEffect(t), 0);
   }
+  function customerBalanceBySection(customerId, section){
+    return state.customerTxns.filter(t=>t.customerId===customerId && (t.billSection || 'normal') === section)
+      .reduce((b,t)=> b + customerTxnEffect(t), 0);
+  }
   
   function stampHtml(balance, dueWord, clearWord){
     if(balance > 0.004) return `<span class="stamp due">${dueWord} ${fmt(balance)}</span>`;
@@ -313,25 +316,45 @@
     return `<span class="stamp clear">${clearWord}</span>`;
   }
 
-  function buildLedgerPrintHtml(kind, id){
+  function buildLedgerPrintHtml(kind, id, category){
     const isDealer = kind === 'dealer';
     const party = isDealer ? state.dealers.find(x=>x.id===id) : state.customers.find(x=>x.id===id);
     if(!party) return '<div class="empty">Ledger not found.</div>';
 
-    const txns = (isDealer ? state.dealerTxns.filter(t=>t.dealerId===id) : state.customerTxns.filter(t=>t.customerId===id))
+    const txns = (isDealer
+      ? state.dealerTxns.filter(t=>t.dealerId===id)
+      : state.customerTxns.filter(t=> t.customerId===id && (category ? (t.billSection || 'normal') === category : true)))
       .sort((a,b)=> (a.date+a.id).localeCompare(b.date+b.id));
 
     let running = 0;
     const rows = txns.map(t=>{
-      running += isDealer ? (t.type==='purchase' ? Number(t.amount) : -Number(t.amount)) : customerTxnEffect(t);
+      // Resolve associated bill if present to compute accurate amount/paid/remaining
+      const bill = state.bills ? state.bills.find(b=> b.id === t.billId) : null;
+      const amountVal = Number(t.amount ?? (bill ? bill.totalAmount : 0)) || 0;
+      const paidAmt = Number(t.paidAtBilling ?? (bill ? bill.paidAtBilling : 0)) || 0;
+      const remainingAmt = (t.type === 'bill' || bill) ? (amountVal - paidAmt) : null;
+      let paidHtml = (paidAmt > 0.004) ? fmt(paidAmt) : '';
+      let remainingHtml = (remainingAmt != null && remainingAmt > 0.004) ? fmt(remainingAmt) : '';
+      running += isDealer ? (t.type==='purchase' ? Number(amountVal) : -Number(amountVal)) : customerTxnEffect(t);
       const label = isDealer
         ? (t.type==='purchase' ? 'Purchase (owe more)' : 'Payment made')
         : ({bill:'Bill issued', payment:'Payment received'}[t.type] || t.type);
+      // Avoid duplicating Bill # in note if it's already present
+      const rawNote = String(t.note || '');
+      let noteDisplay = rawNote;
+      if(t.billNo){
+        const billTag = 'Bill #'+String(t.billNo);
+        if(!rawNote.includes(billTag)){
+          noteDisplay = rawNote ? (rawNote + ' ('+billTag + ')') : billTag;
+        }
+      }
       return `<tr>
         <td>${toBS(t.date)}</td>
         <td>${esc(label)}</td>
-        <td>${esc(t.note||'')}${t.billNo ? ' (Bill #'+esc(t.billNo)+')' : ''}</td>
-        <td class="mono" style="text-align:right;">${fmt(t.amount)}</td>
+        <td>${esc(noteDisplay)}</td>
+        <td class="mono" style="text-align:right;">${fmt(amountVal)}</td>
+        <td class="mono" style="text-align:right;">${paidHtml}</td>
+        <td class="mono" style="text-align:right;">${remainingHtml}</td>
         <td class="mono" style="text-align:right;">${fmt(running)}</td>
       </tr>`;
     }).join('');
@@ -355,7 +378,7 @@
         </div>
         <div style="font-size:13px;margin-bottom:14px;"><strong>${esc(party.name)}</strong>${party.phone ? ' &middot; '+esc(party.phone) : ''}${isDealer && party.address ? ' &middot; '+esc(party.address) : ''}</div>
         ${rows === '' ? '<div class="empty">No ledger entries yet.</div>' : `
-          <table class="ledger-table"><thead><tr><th>Date</th><th>Type</th><th>Note</th><th style="text-align:right;">Amount</th><th style="text-align:right;">Balance</th></tr></thead><tbody>${rows}</tbody></table>`}
+          <table class="ledger-table"><thead><tr><th>Date</th><th>Type</th><th>Note</th><th style="text-align:right;">Amount</th><th style="text-align:right;">Paid</th><th style="text-align:right;">Remaining</th><th style="text-align:right;">Balance</th></tr></thead><tbody>${rows}</tbody></table>`}
         <div style="display:flex;justify-content:flex-end;align-items:center;gap:10px;margin-top:14px;">
           <span style="font-size:13px;color:var(--ink-soft);">Current balance</span>
           ${stamp}
@@ -393,6 +416,7 @@
   function renderView(){
     switch(ui.view.name){
       case 'dashboard': return viewDashboard();
+      case 'salesSummary': return viewSalesSummary(ui.view.section || 'normal');
       case 'dealers': return viewDealerList();
       case 'dealerDetail': return viewDealerDetail(ui.view.id);
       case 'customers': return viewCustomerList();
@@ -416,6 +440,12 @@
   function viewDashboard(){
     const totalPayable = state.dealers.reduce((s,d)=> s + Math.max(dealerBalance(d.id),0), 0);
     const totalReceivable = state.customers.reduce((s,c)=> s + Math.max(customerBalance(c.id),0), 0);
+    const normalReceivable = state.customers.reduce((s,c)=> s + Math.max(customerBalanceBySection(c.id,'normal'),0), 0);
+    const baltraReceivable = state.customers.reduce((s,c)=> s + Math.max(customerBalanceBySection(c.id,'baltra'),0), 0);
+    const bills = (state.bills || []).map(normalizeBill).filter(Boolean);
+    const totalNormalSales = bills.filter(b=> (b.billSection || 'normal') === 'normal').reduce((s,b)=> s + Number(b.grandTotal || 0), 0);
+    const totalBaltraSales = bills.filter(b=> (b.billSection || 'normal') === 'baltra').reduce((s,b)=> s + Number(b.grandTotal || 0), 0);
+    const totalOverallSales = totalNormalSales + totalBaltraSales;
     const recent = [
       ...state.dealerTxns.map(t=>({...t, who: (state.dealers.find(d=>d.id===t.dealerId)||{}).name, kind:'Dealer'})),
       ...state.customerTxns.map(t=>({...t, who: (state.customers.find(c=>c.id===t.customerId)||{}).name, kind:'Customer'}))
@@ -425,14 +455,84 @@
       <div class="toprule"><h2>Dashboard</h2></div>
       <div class="cards">
         <div class="card"><div class="lbl">You owe dealers</div><div class="val" style="color:var(--red)">${fmt(totalPayable)}</div></div>
-        <div class="card"><div class="lbl">Customers owe you</div><div class="val" style="color:var(--green)">${fmt(totalReceivable)}</div></div>
+        <div class="card"><div class="lbl">Total receivable amount</div><div class="val" style="color:var(--green)">${fmt(totalReceivable)}</div></div>
+        <div class="card"><div class="lbl">Normal bill receivable</div><div class="val" style="color:var(--green)">${fmt(normalReceivable)}</div></div>
+        <div class="card"><div class="lbl">Baltra company receivable</div><div class="val" style="color:var(--gold)">${fmt(baltraReceivable)}</div></div>
         <div class="card"><div class="lbl">Dealers</div><div class="val">${state.dealers.length}</div></div>
         <div class="card"><div class="lbl">Customers</div><div class="val">${state.customers.length}</div></div>
+      </div>
+      <div class="cards">
+        <div class="card"><div class="lbl">Overall sales</div><div class="val" style="color:var(--ink)">${fmt(totalOverallSales)}</div></div>
+        <div class="card" data-sales-summary="normal" style="cursor:pointer; border:1px solid var(--line-strong);">
+          <div class="lbl">Total sales – normal bills</div>
+          <div class="val" style="color:var(--green)">${fmt(totalNormalSales)}</div>
+          <div style="font-size:11px;color:var(--ink-faint);margin-top:4px;">Click to view BS day / week / month / year</div>
+        </div>
+        <div class="card" data-sales-summary="baltra" style="cursor:pointer; border:1px solid var(--line-strong);">
+          <div class="lbl">Total sales – baltra company bills</div>
+          <div class="val" style="color:var(--gold)">${fmt(totalBaltraSales)}</div>
+          <div style="font-size:11px;color:var(--ink-faint);margin-top:4px;">Click to view BS day / week / month / year</div>
+        </div>
       </div>
       <h3 style="margin-bottom:8px;">Recent activity</h3>
       ${recent.length===0 ? '<div class="empty">No transactions yet. Add a dealer or customer to get started.</div>' : `
       <table class="ledger-table"><thead><tr><th>Date</th><th>Type</th><th>Party</th><th>Note</th><th style="text-align:right;">Amount</th></tr></thead>
       <tbody>${recent.map(t=>`<tr><td>${toBS(t.date)}</td><td>${t.kind} - ${labelForType(t.type)}</td><td>${esc(t.who||'-')}</td><td>${esc(t.note||'')}</td><td class="mono" style="text-align:right;">${fmt(t.amount)}</td></tr>`).join('')}</tbody></table>`}
+    `;
+  }
+  
+  function getBsPeriod(adDate){
+    const bs = String(toBS(adDate) || '').trim();
+    const [year, month, day] = bs.split('-').map(Number);
+    if(!year || !month || !day) return {year:0, month:0, day:0, week:0};
+    const week = Math.ceil(((month - 1) * 30 + day) / 7);
+    return {year, month, day, week};
+  }
+
+  function viewSalesSummary(section){
+    const label = section === 'baltra' ? 'Baltra company bills' : 'Normal bills';
+    const bills = (state.bills || []).map(normalizeBill).filter(Boolean).filter(b => (b.billSection || 'normal') === section);
+    const totalSales = bills.reduce((s,b) => s + Number(b.grandTotal || 0), 0);
+    const currentBs = getBsPeriod(todayStr());
+    const dayTotal = bills.filter(b => {
+      const p = getBsPeriod(b.date);
+      return p.year === currentBs.year && p.month === currentBs.month && p.day === currentBs.day;
+    }).reduce((s,b) => s + Number(b.grandTotal || 0), 0);
+    const weekTotal = bills.filter(b => {
+      const p = getBsPeriod(b.date);
+      return p.year === currentBs.year && p.week === currentBs.week;
+    }).reduce((s,b) => s + Number(b.grandTotal || 0), 0);
+    const monthTotal = bills.filter(b => {
+      const p = getBsPeriod(b.date);
+      return p.year === currentBs.year && p.month === currentBs.month;
+    }).reduce((s,b) => s + Number(b.grandTotal || 0), 0);
+    const yearTotal = bills.filter(b => {
+      const p = getBsPeriod(b.date);
+      return p.year === currentBs.year;
+    }).reduce((s,b) => s + Number(b.grandTotal || 0), 0);
+    const recentBills = [...bills].sort((a,b)=>(b.date+b.id).localeCompare(a.date+a.id)).slice(0,10);
+
+    return `
+      <button class="backlink" data-nav="dashboard">← back to dashboard</button>
+      <div class="toprule"><h2>Total sales – ${esc(label)}</h2></div>
+      <div class="cards">
+        <div class="card"><div class="lbl">Total sales</div><div class="val" style="color:var(--green)">${fmt(totalSales)}</div></div>
+        <div class="card"><div class="lbl">Today (BS)</div><div class="val">${fmt(dayTotal)}</div></div>
+        <div class="card"><div class="lbl">This week (BS)</div><div class="val">${fmt(weekTotal)}</div></div>
+        <div class="card"><div class="lbl">This month (BS)</div><div class="val">${fmt(monthTotal)}</div></div>
+        <div class="card"><div class="lbl">This year (BS)</div><div class="val">${fmt(yearTotal)}</div></div>
+      </div>
+      <div class="panel">
+        <h3 style="margin-bottom:8px;">Recent ${esc(label)} entered</h3>
+        ${recentBills.length===0 ? '<div class="empty">No bills entered for this section yet.</div>' : `
+        <table class="ledger-table">
+          <thead><tr><th>Bill no</th><th>Date (BS)</th><th>Customer</th><th style="text-align:right;">Amount</th></tr></thead>
+          <tbody>${recentBills.map(b=>{
+            const customer = state.customers.find(c=>c.id===b.customerId);
+            return `<tr><td>#${esc(b.billNo || '')}</td><td>${esc(toBS(b.date))}</td><td>${esc(customer ? customer.name : 'Unknown')}</td><td class="mono" style="text-align:right;">${fmt(b.grandTotal)}</td></tr>`;
+          }).join('')}</tbody>
+        </table>`}
+      </div>
     `;
   }
   
@@ -442,10 +542,13 @@
 
   function viewDealerList(){
     const q = (ui.dealerSearch||'').trim().toLowerCase();
-    const filtered = state.dealers.filter(d=>{
+    let filtered = state.dealers.filter(d=>{
       if(!q) return true;
       return (d.name||'').toLowerCase().includes(q) || (d.phone||'').toLowerCase().includes(q);
     });
+    if(ui.dealerSort === 'high-due'){
+      filtered = [...filtered].sort((a,b)=> dealerBalance(b.id) - dealerBalance(a.id));
+    }
     const rows = filtered.map(d=>{
       const bal = dealerBalance(d.id);
       return `<tr data-open-dealer="${d.id}" style="cursor:pointer;">
@@ -466,8 +569,9 @@
         </form>
       </div>` : ''}
       ${state.dealers.length===0 ? '<div class="empty">No dealers added yet.</div>' : `
-      <div class="panel" style="margin-bottom:14px;max-width:420px;">
+      <div class="panel" style="margin-bottom:14px;max-width:560px;display:grid;grid-template-columns:1fr auto;gap:10px;align-items:end;">
         <div class="field"><label>Search dealers</label><input id="dealer-search" placeholder="Search by name or phone" value="${esc(ui.dealerSearch||'')}"></div>
+        <div class="field"><label>Sort by</label><select id="dealer-sort"><option value="default" ${ui.dealerSort==='default'?'selected':''}>Default</option><option value="high-due" ${ui.dealerSort==='high-due'?'selected':''}>Highest due first</option></select></div>
       </div>
       <table class="ledger-table"><thead><tr><th>Name</th><th>Phone</th><th>Balance</th></tr></thead><tbody>${rows}</tbody></table>`}
     `;
@@ -477,14 +581,20 @@
     const d = state.dealers.find(x=>x.id===id);
     if(!d) { ui.view={name:'dealers'}; return viewDealerList(); }
     const txns = state.dealerTxns.filter(t=>t.dealerId===id).sort((a,b)=> (a.date+a.id).localeCompare(b.date+b.id));
-    let running = 0;
+      let running = 0;
     const rows = txns.map(t=>{
+      // For dealer ledgers, show paid amount only for payment entries. Remaining is not applicable.
+      const paidAmt = t.type === 'payment' ? Number(t.amount || 0) : 0;
+      const paidHtml = paidAmt > 0.004 ? fmt(paidAmt) : '';
+      const remainingHtml = '';
       running += (t.type==='purchase'? Number(t.amount): -Number(t.amount));
       return `<tr>
         <td>${toBS(t.date)}</td>
         <td>${t.type==='purchase' ? '<span class="pill" style="background:var(--red-bg);color:var(--red);">Purchase (owe more)</span>' : '<span class="pill" style="background:var(--green-bg);color:var(--green);">Payment made</span>'}</td>
         <td>${esc(t.note||'')}</td>
         <td class="mono" style="text-align:right;">${fmt(t.amount)}</td>
+        <td class="mono" style="text-align:right;">${paidHtml}</td>
+        <td class="mono" style="text-align:right;">${remainingHtml}</td>
         <td class="mono" style="text-align:right;">${fmt(running)}</td>
         <td><button class="link" data-del-dealer-txn="${t.id}">remove</button></td>
       </tr>`;
@@ -512,7 +622,7 @@
         </form>
       </div>
       ${txns.length===0 ? '<div class="empty">No entries yet.</div>' : `
-      <table class="ledger-table"><thead><tr><th>Date</th><th>Type</th><th>Note</th><th style="text-align:right;">Amount</th><th style="text-align:right;">Balance</th><th></th></tr></thead><tbody>${rows}</tbody></table>`}
+      <table class="ledger-table"><thead><tr><th>Date</th><th>Type</th><th>Note</th><th style="text-align:right;">Amount</th><th style="text-align:right;">Paid</th><th style="text-align:right;">Remaining</th><th style="text-align:right;">Balance</th><th></th></tr></thead><tbody>${rows}</tbody></table>`}
       <hr class="divider">
       <button class="danger" data-del-dealer="${id}">Delete this dealer</button>
     `;
@@ -520,22 +630,26 @@
 
   function viewCustomerList(){
     const q = (ui.customerSearch||'').trim().toLowerCase();
-    const filtered = state.customers.filter(c=> {
+    let filtered = state.customers.filter(c=> {
       if(ui.custFilter!=='all' && c.category!==ui.custFilter) return false;
       if(!q) return true;
       return (c.name||'').toLowerCase().includes(q) || (c.phone||'').toLowerCase().includes(q);
     });
+    if(ui.customerSort === 'high-due'){
+      filtered = [...filtered].sort((a,b)=> customerBalance(b.id) - customerBalance(a.id));
+    }
     const rows = filtered.map(c=>{
       const bal = customerBalance(c.id);
+      const sectionLabel = (c.billSection === 'baltra') ? 'Baltra' : 'Normal';
       return `<tr data-open-customer="${c.id}" style="cursor:pointer;">
-        <td>${esc(c.name)} <span class="pill ${c.category}">${c.category}</span></td>
+        <td>${esc(c.name)} <span class="pill ${c.category}">${c.category}</span> <span class="pill" style="background:${c.billSection === 'baltra' ? '#F4E7D7' : '#E5EEE4'};color:${c.billSection === 'baltra' ? '#6B4E23' : '#3E6B4F'};">${sectionLabel}</span></td>
         <td>${esc(c.phone||'-')}</td><td>${stampHtml(bal,'DUE FROM THEM','CLEAR')}</td>
       </tr>`;
     }).join('');
     return `
       <div class="toprule"><h2>Customers - money owed to you</h2><button data-toggle="addCustomer">+ Add customer</button></div>
       <div class="row" style="margin-bottom:12px;">
-        ${['all','wholesale','retail'].map(f=>`<button class="${ui.custFilter===f?'':'secondary'}" data-filter="${f}" style="padding:5px 12px;font-size:12px;">${f==='all'?'All':f[0].toUpperCase()+f.slice(1)}</button>`).join('')}
+        ${['all','wholesale'].map(f=>`<button class="${ui.custFilter===f?'':'secondary'}" data-filter="${f}" style="padding:5px 12px;font-size:12px;">${f==='all'?'All':f[0].toUpperCase()+f.slice(1)}</button>`).join('')}
       </div>
       ${ui.showAddCustomer ? `
       <div class="panel">
@@ -543,13 +657,15 @@
           <div class="row">
             <div class="field"><label>Customer name</label><input name="name" required placeholder="e.g. Gurung Store"></div>
             <div class="field"><label>Phone</label><input name="phone" placeholder="98xxxxxxxx"></div>
-            <div class="field"><label>Category</label><select name="category"><option value="wholesale">Wholesale</option><option value="retail">Retail</option></select></div>
+            <div class="field"><label>Category</label><select name="category"><option value="wholesale">Wholesale</option></select></div>
+            <div class="field"><label>Bill section</label><select name="billSection"><option value="normal">Normal Bill</option><option value="baltra">Baltra Company Bill</option></select></div>
             <div class="field"><button type="submit">Save customer</button></div>
           </div>
         </form>
       </div>` : ''}
-      <div class="panel" style="margin-bottom:14px;max-width:420px;">
+      <div class="panel" style="margin-bottom:14px;max-width:560px;display:grid;grid-template-columns:1fr auto;gap:10px;align-items:end;">
         <div class="field"><label>Search customers</label><input id="customer-search" placeholder="Search by name or phone" value="${esc(ui.customerSearch||'')}"></div>
+        <div class="field"><label>Sort by</label><select id="customer-sort"><option value="default" ${ui.customerSort==='default'?'selected':''}>Default</option><option value="high-due" ${ui.customerSort==='high-due'?'selected':''}>Highest due first</option></select></div>
       </div>
       ${filtered.length===0 ? '<div class="empty">No customers in this category yet.</div>' : `
       <table class="ledger-table"><thead><tr><th>Name</th><th>Phone</th><th>Balance</th></tr></thead><tbody>${rows}</tbody></table>`}
@@ -563,13 +679,31 @@
     const txns = state.customerTxns.filter(t=>t.customerId===id).sort((a,b)=> (a.date+a.id).localeCompare(b.date+b.id));
     let running = 0;
     const rows = txns.map(t=>{
+      // Use bill record when available to compute accurate amount/paid/remaining
+      const bill = state.bills ? state.bills.find(b=> b.id === t.billId) : null;
+      const amountVal = Number(t.amount ?? (bill ? bill.totalAmount : 0)) || 0;
+      const paidAmt = Number(t.paidAtBilling ?? (bill ? bill.paidAtBilling : 0)) || 0;
+      const remainingAmt = (t.type === 'bill' || bill) ? (amountVal - paidAmt) : null;
+      const paidHtml = (paidAmt > 0.004) ? fmt(paidAmt) : '';
+      const remainingHtml = (remainingAmt != null && remainingAmt > 0.004) ? fmt(remainingAmt) : '';
       running += customerTxnEffect(t);
       const typeLabel = {bill:['Bill issued','var(--red-bg)','var(--red)'], payment:['Payment received','var(--green-bg)','var(--green)']}[t.type];
+      // Avoid duplicating Bill # if note already contains it
+      const rawNote = String(t.note || '');
+      let noteDisplay = rawNote;
+      if(t.billNo){
+        const billTag = 'Bill #'+String(t.billNo);
+        if(!rawNote.includes(billTag)){
+          noteDisplay = rawNote ? (rawNote + ' ('+billTag + ')') : billTag;
+        }
+      }
       return `<tr>
         <td>${toBS(t.date)}</td>
         <td><span class="pill" style="background:${typeLabel[1]};color:${typeLabel[2]};">${typeLabel[0]}</span></td>
-        <td>${esc(t.note||'')}${t.billNo? ' (Bill #'+t.billNo+')':''}</td>
-        <td class="mono" style="text-align:right;">${fmt(t.amount)}</td>
+        <td>${esc(noteDisplay)}</td>
+        <td class="mono" style="text-align:right;">${fmt(amountVal)}</td>
+        <td class="mono" style="text-align:right;">${paidHtml}</td>
+        <td class="mono" style="text-align:right;">${remainingHtml}</td>
         <td class="mono" style="text-align:right;">${fmt(running)}</td>
         <td><button class="link" data-del-cust-txn="${t.id}">remove</button></td>
       </tr>`;
@@ -578,7 +712,7 @@
     const bal = customerBalance(id);
     return `
       <button class="backlink" data-nav="customers">&larr; back to customers</button>
-      <div class="toprule"><h2>${esc(c.name)} <span class="pill ${c.category}">${c.category}</span></h2>${stampHtml(bal,'DUE FROM THEM','CLEAR')}</div>
+      <div class="toprule"><h2>${esc(c.name)} <span class="pill ${c.category}">${c.category}</span> <span class="pill" style="background:${c.billSection === 'baltra' ? '#F4E7D7' : '#E5EEE4'};color:${c.billSection === 'baltra' ? '#6B4E23' : '#3E6B4F'};">${c.billSection === 'baltra' ? 'Baltra Company' : 'Normal Bill'}</span></h2>${stampHtml(bal,'DUE FROM THEM','CLEAR')}</div>
       <div class="row" style="margin-bottom:12px;">
         <button class="secondary" data-print-ledger="customer:${id}">Print / save PDF</button>
       </div>
@@ -586,6 +720,7 @@
       <div class="panel">
         <form id="form-add-cust-txn">
           <input type="hidden" name="customerId" value="${id}">
+          <input type="hidden" name="billSection" value="${c.billSection || 'normal'}">
           <div class="row">
             <div class="field"><label>Date</label><input type="date" name="date" value="${todayStr()}" required><small class="bs-hint" style="font-size:10.5px;color:var(--ink-faint);"></small></div>
             <div class="field"><label>Entry type</label>
@@ -598,15 +733,16 @@
         </form>
       </div>
       ${txns.length===0 ? '<div class="empty">No ledger entries yet.</div>' : `
-      <table class="ledger-table"><thead><tr><th>Date</th><th>Type</th><th>Note</th><th style="text-align:right;">Amount</th><th style="text-align:right;">Balance</th><th></th></tr></thead><tbody>${rows}</tbody></table>`}
+      <table class="ledger-table"><thead><tr><th>Date</th><th>Type</th><th>Note</th><th style="text-align:right;">Amount</th><th style="text-align:right;">Paid</th><th style="text-align:right;">Remaining</th><th style="text-align:right;">Balance</th><th></th></tr></thead><tbody>${rows}</tbody></table>`}
       <hr class="divider">
       <button class="danger" data-del-customer="${id}">Delete this customer</button>
     `;
   }
 
   function viewBilling(){
-    if(ui.billRows.length===0) ui.billRows=[{id:uid(), name:'', qty:'', rate:''}];
+    if(ui.billRows.length===0) ui.billRows=[{id:uid(), name:'', qty:'', rate:'', discount:''}];
     if(!ui.billDate) ui.billDate = todayStr();
+    if(!ui.billSection) ui.billSection = 'normal';
     const grand = billGrandTotal();
     const remaining = grand - (Number(ui.billPaid)||0);
     return `
@@ -617,10 +753,14 @@
             ${customerComboHtml('bill-customer-search','bill-customer-dropdown', ui.billCustomerId)}
           </div>
           <div class="field"><label>Bill date</label><input type="date" id="bill-date" value="${ui.billDate}"><small class="bs-hint" style="font-size:10.5px;color:var(--ink-faint);"></small></div>
+          <div class="field"><label>Bill section</label><select id="bill-section">
+            <option value="normal" ${ui.billSection==='baltra'?'':'selected'}>Normal Bill</option>
+            <option value="baltra" ${ui.billSection==='baltra'?'selected':''}>Baltra Company Bill</option>
+          </select></div>
         </div>
-        <p style="font-size:11.5px;color:var(--ink-faint);margin:0 0 8px;">Tip: use the left/right arrows to move between Item, Qty, and Rate, or press Enter to continue. Press Enter on the last rate field to add a new row.</p>
+        <p style="font-size:11.5px;color:var(--ink-faint);margin:0 0 8px;">Tip: use the left/right arrows to move between Item, Qty, Rate, and Discount, or press Enter to continue. Press Enter on the last discount field to add a new row.</p>
         <table class="bill-table">
-          <thead><tr><th class="num-col">#</th><th>Item</th><th class="qty-col">Qty</th><th class="rate-col">Rate</th><th class="total-col">Total</th><th class="del-col"></th></tr></thead>
+          <thead><tr><th class="num-col">#</th><th>Item</th><th class="qty-col">Qty</th><th class="rate-col">Rate</th><th class="discount-col">Discount %</th><th class="total-col">Total</th><th class="del-col"></th></tr></thead>
           <tbody id="bill-rows-body"></tbody>
         </table>
         <div class="row" style="margin-top:8px;">
@@ -628,7 +768,7 @@
           <button class="secondary" id="add-bill-rows-5">+ Add 5 rows</button>
         </div>
         <hr class="divider">
-        <div style="display:flex;justify-content:flex-end;align-items:baseline;gap:10px;">
+        <div style="display:flex;justify-content:flex-end;align-items:baseline;gap:10px;margin-top:8px;">
           <span style="font-size:13px;color:var(--ink-soft);">Grand total</span>
           <span class="mono" id="bill-grand-total" style="font-size:22px;font-weight:700;">${fmt(grand)}</span>
         </div>
@@ -662,37 +802,28 @@
   // For brevity, including key ones only:
 
   function viewBillHistoryHome(){
-    const retailCount = state.bills.filter(b=>{
-      const c = state.customers.find(x=>x.id===b.customerId);
-      return c && c.category==='retail';
-    }).length;
-    const wholesaleCount = state.bills.filter(b=>{
-      const c = state.customers.find(x=>x.id===b.customerId);
-      return c && c.category==='wholesale';
-    }).length;
+    const normalCount = state.bills.filter(b=> (b.billSection || 'normal') === 'normal').length;
+    const baltraCount = state.bills.filter(b=> (b.billSection || 'normal') === 'baltra').length;
     return `
       <div class="toprule"><h2>Bill history</h2></div>
       ${state.bills.length===0 ? '<div class="empty">No bills generated yet.</div>' : ''}
       <div class="cards">
-        <div class="card" data-open-bill-category="retail" style="cursor:pointer;">
-          <div class="lbl">Retailers</div>
-          <div class="val">${retailCount} ${retailCount===1?'bill':'bills'}</div>
+        <div class="card" data-open-bill-category="normal" style="cursor:pointer;">
+          <div class="lbl">Normal bills</div>
+          <div class="val">${normalCount} ${normalCount===1?'bill':'bills'}</div>
         </div>
-        <div class="card" data-open-bill-category="wholesale" style="cursor:pointer;">
-          <div class="lbl">Wholesalers</div>
-          <div class="val">${wholesaleCount} ${wholesaleCount===1?'bill':'bills'}</div>
+        <div class="card" data-open-bill-category="baltra" style="cursor:pointer;">
+          <div class="lbl">Baltra company bills</div>
+          <div class="val">${baltraCount} ${baltraCount===1?'bill':'bills'}</div>
         </div>
       </div>
     `;
   }
 
   function viewBillHistoryCategory(cat){
-    const label = cat==='wholesale' ? 'Wholesalers' : 'Retailers';
+    const label = cat==='baltra' ? 'Baltra company bills' : 'Normal bills';
     const q = (ui.billHistorySearch||'').trim().toLowerCase();
-    let bills = state.bills.filter(b=>{
-      const c = state.customers.find(x=>x.id===b.customerId);
-      return c && c.category===cat;
-    });
+    let bills = state.bills.filter(b=> (b.billSection || 'normal') === cat);
     if(q){
       bills = bills.filter(b=>{
         const c = state.customers.find(x=>x.id===b.customerId);
@@ -765,14 +896,16 @@
       ui.editBillCustomerId = b.customerId || '';
       ui.editBillDate = b.date || todayStr();
       ui.editBillPaid = b.paid || 0;
+      ui.editBillSection = b.billSection || 'normal';
       ui.editBillRows = (b.items||[]).map(it=>({
         id: uid(),
         name: it.name||'',
         qty: it.qty || it.quantity || '',
         rate: it.rate || '',
+        discount: it.discount || '',
         total: it.total || ((Number(it.qty)||0)*(Number(it.rate)||0))
       }));
-      if(ui.editBillRows.length===0) ui.editBillRows = [{id:uid(), name:'', qty:'', rate:''}];
+      if(ui.editBillRows.length===0) ui.editBillRows = [{id:uid(), name:'', qty:'', rate:'', discount:''}];
     }
     const grand = editBillGrandTotal();
     const remaining = grand - (Number(ui.editBillPaid)||0);
@@ -785,9 +918,13 @@
             ${customerComboHtml('edit-bill-customer-search','edit-bill-customer-dropdown', ui.editBillCustomerId)}
           </div>
           <div class="field"><label>Bill date</label><input type="date" id="edit-bill-date" value="${esc(ui.editBillDate)}"><small class="bs-hint" style="font-size:10.5px;color:var(--ink-faint);"></small></div>
+          <div class="field"><label>Bill section</label><select id="edit-bill-section">
+            <option value="normal" ${ui.editBillSection==='baltra'?'':'selected'}>Normal Bill</option>
+            <option value="baltra" ${ui.editBillSection==='baltra'?'selected':''}>Baltra Company Bill</option>
+          </select></div>
         </div>
         <table class="bill-table">
-          <thead><tr><th class="num-col">#</th><th>Item</th><th class="qty-col">Qty</th><th class="rate-col">Rate</th><th class="total-col">Total</th><th class="del-col"></th></tr></thead>
+          <thead><tr><th class="num-col">#</th><th>Item</th><th class="qty-col">Qty</th><th class="rate-col">Rate</th><th class="discount-col">Discount %</th><th class="total-col">Total</th><th class="del-col"></th></tr></thead>
           <tbody id="edit-bill-rows-body"></tbody>
         </table>
         <div class="row" style="margin-top:8px;">
@@ -795,7 +932,7 @@
           <button class="secondary" id="add-edit-bill-rows-5">+ Add 5 rows</button>
         </div>
         <hr class="divider">
-        <div style="display:flex;justify-content:flex-end;align-items:baseline;gap:10px;">
+        <div style="display:flex;justify-content:flex-end;align-items:baseline;gap:10px;margin-top:8px;">
           <span style="font-size:13px;color:var(--ink-soft);">Grand total</span>
           <span class="mono" id="edit-bill-grand-total" style="font-size:22px;font-weight:700;">${fmt(grand)}</span>
         </div>
@@ -818,7 +955,10 @@
   function billHtmlBody(b){
     const bill = normalizeBill(b);
     const cust = state.customers.find(c=>c.id===bill.customerId) || {name:'Walk-in customer'};
-    const rows = (bill.items||[]).map(it=>`<tr><td>${esc(it.name)}</td><td style="text-align:right;">${it.qty}</td><td style="text-align:right;" class="mono">${fmt(it.rate)}</td><td style="text-align:right;" class="mono">${fmt(it.total)}</td></tr>`).join('');
+    const rows = (bill.items||[]).map(it=>{
+      const discountDisplay = (it.discount && Number(it.discount) > 0) ? ` (-${it.discount}%)` : '';
+      return `<tr><td>${esc(it.name)}</td><td style="text-align:right;">${it.qty}</td><td style="text-align:right;" class="mono">${fmt(it.rate)}</td><td style="text-align:right;" class="mono">${discountDisplay}</td><td style="text-align:right;" class="mono">${fmt(it.total)}</td></tr>`;
+    }).join('');
     return `
     <div class="panel" style="max-width:640px;">
       <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px;">
@@ -834,7 +974,7 @@
         </div>
       </div>
       <div style="font-size:13px;margin-bottom:10px;"><strong>Billed to:</strong> ${esc(cust.name)}</div>
-      <table class="ledger-table"><thead><tr><th>Item</th><th style="text-align:right;">Qty</th><th style="text-align:right;">Rate</th><th style="text-align:right;">Total</th></tr></thead>
+      <table class="ledger-table"><thead><tr><th>Item</th><th style="text-align:right;">Qty</th><th style="text-align:right;">Rate</th><th style="text-align:right;">Discount</th><th style="text-align:right;">Total</th></tr></thead>
       <tbody>${rows}</tbody></table>
       <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;margin-top:10px;">
         <div style="font-family:'IBM Plex Mono',monospace;font-size:18px;font-weight:700;">Grand total: ${fmt(bill.grandTotal)}</div>
@@ -846,10 +986,10 @@
   }
 
   function viewLedgerCategory(cat){
-    const label = cat==='dealer' ? 'Dealers ledger' : (cat==='wholesale' ? 'Wholesalers ledger' : 'Retailers ledger');
+    const label = cat==='dealer' ? 'Dealers ledger' : (cat==='baltra' ? 'Baltra company ledger' : 'Normal bills ledger');
     const allParties = cat==='dealer'
       ? state.dealers
-      : state.customers.filter(c=>c.category===cat);
+      : state.customers.filter(c=> state.customerTxns.some(t=> t.customerId === c.id && (t.billSection || 'normal') === cat));
     const q = (ui.ledgerSearch||'').trim().toLowerCase();
     const parties = allParties.filter(p=>{
       if(!q) return true;
@@ -876,30 +1016,87 @@
 
   function viewLedgerParty(category, partyId){
     if(category==='dealer') return viewDealerDetail(partyId);
-    return viewCustomerDetail(partyId);
+    const c = state.customers.find(x=>x.id===partyId);
+    if(!c) { ui.view={name:'ledgers'}; return viewLedgersHome(); }
+    const txns = state.customerTxns.filter(t=> t.customerId===partyId && (t.billSection || 'normal') === category).sort((a,b)=> (a.date+a.id).localeCompare(b.date+b.id));
+    let running = 0;
+    const rows = txns.map(t=>{
+      // Use bill record when available to compute amount/paid/remaining for display
+      const bill = state.bills ? state.bills.find(b=> b.id === t.billId) : null;
+      const amountVal = Number(t.amount ?? (bill ? bill.totalAmount : 0)) || 0;
+      const paidAmt = Number(t.paidAtBilling ?? (bill ? bill.paidAtBilling : 0)) || 0;
+      const remainingAmt = (t.type === 'bill' || bill) ? (amountVal - paidAmt) : null;
+      const paidHtml = (paidAmt > 0.004) ? fmt(paidAmt) : '';
+      const remainingHtml = (remainingAmt != null && remainingAmt > 0.004) ? fmt(remainingAmt) : '';
+      running += customerTxnEffect(t);
+      const typeLabel = {bill:['Bill issued','var(--red-bg)','var(--red)'], payment:['Payment received','var(--green-bg)','var(--green)']}[t.type];
+      // Avoid duplicating Bill # in note
+      const rawNote = String(t.note || '');
+      let noteDisplay = rawNote;
+      if(t.billNo){
+        const billTag = 'Bill #'+String(t.billNo);
+        if(!rawNote.includes(billTag)){
+          noteDisplay = rawNote ? (rawNote + ' ('+billTag + ')') : billTag;
+        }
+      }
+      return `<tr>
+        <td>${toBS(t.date)}</td>
+        <td><span class="pill" style="background:${typeLabel[1]};color:${typeLabel[2]};">${typeLabel[0]}</span></td>
+        <td>${esc(noteDisplay)}</td>
+        <td class="mono" style="text-align:right;">${fmt(amountVal)}</td>
+        <td class="mono" style="text-align:right;">${paidHtml}</td>
+        <td class="mono" style="text-align:right;">${remainingHtml}</td>
+        <td class="mono" style="text-align:right;">${fmt(running)}</td>
+        <td><button class="link" data-del-cust-txn="${t.id}">remove</button></td>
+      </tr>`;
+    }).join('');
+
+    const bal = running;
+    const headerLabel = category==='baltra' ? 'Baltra Company' : 'Normal Bill';
+    return `
+      <button class="backlink" data-nav="ledgers">&larr; back to ledgers</button>
+      <div class="toprule"><h2>${esc(c.name)} <span class="pill ${c.category}">${c.category}</span> <span class="pill" style="background:${category === 'baltra' ? '#F4E7D7' : '#E5EEE4'};color:${category === 'baltra' ? '#6B4E23' : '#3E6B4F'};">${headerLabel}</span></h2>${stampHtml(bal,'DUE FROM THEM','CLEAR')}</div>
+      <div class="row" style="margin-bottom:12px;">
+          <button class="secondary" data-print-ledger="customer:${category}:${partyId}">Print / save PDF</button>
+        </div>
+      <p style="font-size:13px;color:var(--ink-soft);margin-bottom:14px;">${esc(c.phone||'')}</p>
+      <div class="panel">
+        <form id="form-add-cust-txn">
+          <input type="hidden" name="customerId" value="${partyId}">
+          <input type="hidden" name="billSection" value="${category}">
+          <div class="row">
+            <div class="field"><label>Date</label><input type="date" name="date" value="${todayStr()}" required><small class="bs-hint" style="font-size:10.5px;color:var(--ink-faint);"></small></div>
+            <div class="field"><label>Entry type</label>
+              <select name="type"><option value="bill">Bill issued (they owe more)</option><option value="payment">Payment received</option></select>
+            </div>
+            <div class="field"><label>Amount</label><input type="number" step="0.01" min="0" name="amount" required placeholder="0.00"></div>
+            <div class="field" style="flex:1;min-width:160px;"><label>Note</label><input name="note" placeholder="optional"></div>
+            <div class="field"><button type="submit">Add entry</button></div>
+          </div>
+        </form>
+      </div>
+      ${rows.length===0 ? '<div class="empty">No ledger entries yet.</div>' : `
+      <table class="ledger-table"><thead><tr><th>Date</th><th>Type</th><th>Note</th><th style="text-align:right;">Amount</th><th style="text-align:right;">Paid</th><th style="text-align:right;">Remaining</th><th style="text-align:right;">Balance</th><th></th></tr></thead><tbody>${rows}</tbody></table>`}
+      <hr class="divider">
+      <button class="danger" data-del-customer="${partyId}">Delete this customer</button>
+    `;
   }
 
   function viewLedgersHome(){
-    const retailCount = state.customerTxns.filter(t=>{
-      const c = state.customers.find(x=>x.id===t.customerId);
-      return c && c.category==='retail';
-    }).length;
-    const wholesaleCount = state.customerTxns.filter(t=>{
-      const c = state.customers.find(x=>x.id===t.customerId);
-      return c && c.category==='wholesale';
-    }).length;
+    const normalCount = state.customerTxns.filter(t=> (t.billSection || 'normal') === 'normal').length;
+    const baltraCount = state.customerTxns.filter(t=> (t.billSection || 'normal') === 'baltra').length;
     const dealerCount = state.dealerTxns.length;
     return `
       <div class="toprule"><h2>Ledgers</h2></div>
       <p style="font-size:12.5px;color:var(--ink-faint);margin-bottom:14px;max-width:640px;">Every customer and dealer automatically gets a running ledger as soon as you add them. Open a section below to browse entries by date, search by name or mobile number, log a payment without creating a bill, or correct a wrong entry.</p>
       <div class="cards">
-        <div class="card" data-open-ledger-category="retail" style="cursor:pointer;">
-          <div class="lbl">Retailers ledger</div>
-          <div class="val">${retailCount} ${retailCount===1?'entry':'entries'}</div>
+        <div class="card" data-open-ledger-category="normal" style="cursor:pointer;">
+          <div class="lbl">Normal bills ledger</div>
+          <div class="val">${normalCount} ${normalCount===1?'entry':'entries'}</div>
         </div>
-        <div class="card" data-open-ledger-category="wholesale" style="cursor:pointer;">
-          <div class="lbl">Wholesalers ledger</div>
-          <div class="val">${wholesaleCount} ${wholesaleCount===1?'entry':'entries'}</div>
+        <div class="card" data-open-ledger-category="baltra" style="cursor:pointer;">
+          <div class="lbl">Baltra company ledger</div>
+          <div class="val">${baltraCount} ${baltraCount===1?'entry':'entries'}</div>
         </div>
         <div class="card" data-open-ledger-category="dealer" style="cursor:pointer;">
           <div class="lbl">Dealers ledger</div>
@@ -973,7 +1170,7 @@
     if(addCustomerForm) addCustomerForm.addEventListener('submit', async (e)=>{
       e.preventDefault();
       const f = new FormData(addCustomerForm);
-      const customer = {id:uid(), name:f.get('name').trim(), phone:f.get('phone').trim(), category:f.get('category')};
+      const customer = {id:uid(), name:f.get('name').trim(), phone:f.get('phone').trim(), category:f.get('category'), billSection:f.get('billSection') || 'normal'};
       await apiCall('/customers', 'POST', customer);
       ui.showAddCustomer=false;
       state = await loadState();
@@ -996,7 +1193,8 @@
     if(addCustTxn) addCustTxn.addEventListener('submit', async (e)=>{
       e.preventDefault();
       const f = new FormData(addCustTxn);
-      const txn = {id:uid(), customerId:f.get('customerId'), date:f.get('date'), type:f.get('type'), amount:Number(f.get('amount')), note:f.get('note').trim()};
+      const billSection = f.get('billSection') || 'normal';
+      const txn = {id:uid(), customerId:f.get('customerId'), date:f.get('date'), type:f.get('type'), amount:Number(f.get('amount')), note:f.get('note').trim(), billSection};
       await apiCall('/customer-txns', 'POST', txn);
       state = await loadState();
       render();
@@ -1038,6 +1236,9 @@
     });
 
     // Navigation
+    app.querySelectorAll('[data-sales-summary]').forEach(el=> el.addEventListener('click', ()=>{
+      ui.view = {name:'salesSummary', section: el.getAttribute('data-sales-summary')}; render();
+    }));
     app.querySelectorAll('[data-open-dealer]').forEach(el=> el.addEventListener('click', ()=>{
       ui.view = {name:'dealerDetail', id: el.getAttribute('data-open-dealer')}; render();
     }));
@@ -1129,8 +1330,16 @@
     app.querySelectorAll('[data-print-ledger]').forEach(btn => {
       btn.addEventListener('click', ()=>{
         const value = btn.getAttribute('data-print-ledger') || '';
-        const [kind, id] = value.split(':');
-        openPrintWindow(buildLedgerPrintHtml(kind, id));
+        const parts = value.split(':');
+        const kind = parts[0];
+        if(parts.length === 2){
+          const id = parts[1];
+          openPrintWindow(buildLedgerPrintHtml(kind, id));
+        } else if(parts.length === 3){
+          const category = parts[1];
+          const id = parts[2];
+          openPrintWindow(buildLedgerPrintHtml(kind, id, category));
+        }
       });
     });
 
@@ -1138,6 +1347,9 @@
     wireCustomerCombo(app, 'bill-customer-search', 'bill-customer-dropdown', ()=> ui.billCustomerId, (id)=>{ ui.billCustomerId = id; });
     const dateInput = app.querySelector('#bill-date');
     if(dateInput) dateInput.addEventListener('change', ()=>{ ui.billDate = dateInput.value; });
+    const billSectionInput = app.querySelector('#bill-section');
+    if(billSectionInput) billSectionInput.addEventListener('change', ()=>{ ui.billSection = billSectionInput.value; });
+
     const paidInput = app.querySelector('#bill-paid');
     if(paidInput) paidInput.addEventListener('input', ()=>{ ui.billPaid = paidInput.value; updateBillGrandTotalDisplay(); });
     if(app.querySelector('#bill-rows-body')) rebuildBillTable();
@@ -1145,13 +1357,19 @@
     if(addRowBtn) addRowBtn.addEventListener('click', ()=>{ addBillRow(); });
     const addRows5Btn = app.querySelector('#add-bill-rows-5');
     if(addRows5Btn) addRows5Btn.addEventListener('click', ()=>{
-      for(let i=0;i<5;i++){ ui.billRows.push({id:uid(), name:'', qty:'', rate:''}); }
+      for(let i=0;i<5;i++){ ui.billRows.push({id:uid(), name:'', qty:'', rate:'', discount:''}); }
       rebuildBillTable();
     });
     const genBtn = app.querySelector('#generate-bill-btn');
     if(genBtn) genBtn.addEventListener('click', async ()=>{
       if(!ui.billCustomerId){ alert('Please select a customer first.'); return; }
-      const items = ui.billRows.filter(r=> r.name.trim()!=='').map(r=>({name:r.name.trim(), qty:Number(r.qty)||0, rate:Number(r.rate)||0, total:(Number(r.qty)||0)*(Number(r.rate)||0)}));
+      const items = ui.billRows.filter(r=> r.name.trim()!=='').map(r=>{
+        const rate = Number(r.rate)||0;
+        const qty = Number(r.qty)||0;
+        const discountPercent = Number(r.discount)||0;
+        const discountedRate = rate - (rate * (discountPercent / 100));
+        return {name:r.name.trim(), qty, rate, discount: discountPercent, total: qty * discountedRate};
+      });
       if(items.length===0){ alert('Add at least one item.'); return; }
       const grandTotal = items.reduce((s,i)=> s+i.total, 0);
       const paid = Math.max(0, Number(ui.billPaid)||0);
@@ -1159,6 +1377,7 @@
       const billId = uid();
       const counter = await apiCall('/bill-counter');
       const billNo = (counter?.counter || 0) + 1;
+      const billSection = ui.billSection || 'normal';
       const bill = {
         id:billId,
         billNo,
@@ -1169,15 +1388,12 @@
         paid,
         remaining,
         totalAmount: grandTotal,
-        paidAtBilling: paid
+        paidAtBilling: paid,
+        billSection
       };
       await apiCall('/bills', 'POST', bill);
-      const billCust = state.customers.find(c=>c.id===ui.billCustomerId);
-      const billNoteText = (billCust && billCust.category==='wholesale') ? `${billCust.name} — Bill #${billNo}` : 'Bill items: '+items.map(i=>i.name).join(', ');
-      const txn = {id:uid(), customerId:ui.billCustomerId, date:bill.date, type:'bill', amount:grandTotal, paidAtBilling:paid, note:billNoteText+(paid>0.004? ' — '+fmt(paid)+' paid at billing':''), billNo, billId};
-      await apiCall('/customer-txns', 'POST', txn);
-      ui.billRows=[{id:uid(), name:'', qty:'', rate:''}];
-      ui.billCustomerId=''; ui.billDate=''; ui.billPaid='';
+      ui.billRows=[{id:uid(), name:'', qty:'', rate:'', discount:''}];
+      ui.billCustomerId=''; ui.billDate=''; ui.billPaid=''; ui.billSection='normal';
       ui.view = {name:'billView', id:billId};
       state = await loadState();
       render();
@@ -1187,48 +1403,33 @@
     wireCustomerCombo(app, 'edit-bill-customer-search', 'edit-bill-customer-dropdown', ()=> ui.editBillCustomerId, (id)=>{ ui.editBillCustomerId = id; });
     const editDateInput = app.querySelector('#edit-bill-date');
     if(editDateInput) editDateInput.addEventListener('change', ()=>{ ui.editBillDate = editDateInput.value; });
+    const editBillSectionInput = app.querySelector('#edit-bill-section');
+    if(editBillSectionInput) editBillSectionInput.addEventListener('change', ()=>{ ui.editBillSection = editBillSectionInput.value; });
     const editPaidInput = app.querySelector('#edit-bill-paid');
     if(editPaidInput) editPaidInput.addEventListener('input', ()=>{ ui.editBillPaid = editPaidInput.value; updateEditBillGrandTotalDisplay(); });
     if(app.querySelector('#edit-bill-rows-body')) rebuildEditBillTable();
     const addEditRowBtn = app.querySelector('#add-edit-bill-row');
     if(addEditRowBtn) addEditRowBtn.addEventListener('click', (e)=>{ e.preventDefault(); addEditBillRow(); });
     const addEditRows5Btn = app.querySelector('#add-edit-bill-rows-5');
-    if(addEditRows5Btn) addEditRows5Btn.addEventListener('click', (e)=>{ e.preventDefault(); for(let i=0;i<5;i++){ ui.editBillRows.push({id:uid(), name:'', qty:'', rate:''}); } rebuildEditBillTable(); });
+    if(addEditRows5Btn) addEditRows5Btn.addEventListener('click', (e)=>{ e.preventDefault(); for(let i=0;i<5;i++){ ui.editBillRows.push({id:uid(), name:'', qty:'', rate:'', discount:''}); } rebuildEditBillTable(); });
     const saveEditBtn = app.querySelector('#save-edit-bill-btn');
     if(saveEditBtn) saveEditBtn.addEventListener('click', async ()=>{
       if(!ui.editBillCustomerId){ alert('Please select a customer first.'); return; }
-      const items = ui.editBillRows.filter(r=> r.name.trim()!=='').map(r=>({name:r.name.trim(), qty:Number(r.qty)||0, rate:Number(r.rate)||0, total:(Number(r.qty)||0)*(Number(r.rate)||0)}));
+      const items = ui.editBillRows.filter(r=> r.name.trim()!=='').map(r=>{
+        const rate = Number(r.rate)||0;
+        const qty = Number(r.qty)||0;
+        const discountPercent = Number(r.discount)||0;
+        const discountedRate = rate - (rate * (discountPercent / 100));
+        return {name:r.name.trim(), qty, rate, discount: discountPercent, total: qty * discountedRate};
+      });
       if(items.length===0){ alert('Add at least one item.'); return; }
       const grandTotal = items.reduce((s,i)=> s+i.total, 0);
       const paid = Math.max(0, Number(ui.editBillPaid)||0);
       const billId = ui.editBillId || ui.view.id;
       if(!billId){ alert('Could not determine bill to save.'); return; }
-      const bill = { customerId: ui.editBillCustomerId, date: ui.editBillDate||todayStr(), paidAtBilling: paid, totalAmount: grandTotal, items };
+      const billSection = ui.editBillSection || ui.billSection || 'normal';
+      const bill = { customerId: ui.editBillCustomerId, date: ui.editBillDate||todayStr(), paidAtBilling: paid, totalAmount: grandTotal, items, billSection };
       await apiCall(`/bills/${billId}`, 'PUT', bill);
-      let txn = state.customerTxns.find(t=> t.billId === billId);
-      if(!txn){
-        const billNo = state.bills.find(b=> b.id===billId)?.billNo || '';
-        txn = state.customerTxns.find(t=> t.billNo === billNo && t.type === 'bill');
-      }
-      const customerId = ui.editBillCustomerId;
-      const billCust = state.customers.find(c=>c.id===customerId);
-      const billNo = txn?.billNo || state.bills.find(b=> b.id===billId)?.billNo || '';
-      const billNoteText = (billCust && billCust.category==='wholesale') ? `${billCust.name} — Bill #${billNo}` : 'Bill items: '+items.map(i=>i.name).join(', ');
-      const payload = {
-        customerId,
-        type:'bill',
-        amount: grandTotal,
-        date: ui.editBillDate||todayStr(),
-        note: billNoteText + (paid>0.004? ' — '+fmt(paid)+' paid at billing':''),
-        billNo,
-        paidAtBilling: paid,
-        billId
-      };
-      if(txn){
-        await apiCall(`/customer-txns/${txn.id}`, 'PUT', payload);
-      } else {
-        await apiCall('/customer-txns', 'POST', { id: uid(), ...payload });
-      }
       ui.view = {name:'billView', id: billId};
       state = await loadState();
       render();
@@ -1275,6 +1476,18 @@
         }
       });
     }
+    const dealerSortInput = app.querySelector('#dealer-sort');
+    if(dealerSortInput){
+      dealerSortInput.addEventListener('change', ()=>{
+        ui.dealerSort = dealerSortInput.value;
+        if(ui.view.name==='dealers'){
+          app.querySelector('.main').innerHTML = viewDealerList();
+          attachHandlers();
+          const refocus = app.querySelector('#dealer-sort');
+          if(refocus) refocus.focus();
+        }
+      });
+    }
 
     const customerSearchInput = app.querySelector('#customer-search');
     if(customerSearchInput){
@@ -1285,6 +1498,18 @@
           attachHandlers();
           const refocus = app.querySelector('#customer-search');
           if(refocus){ refocus.focus(); refocus.selectionStart = refocus.selectionEnd = refocus.value.length; }
+        }
+      });
+    }
+    const customerSortInput = app.querySelector('#customer-sort');
+    if(customerSortInput){
+      customerSortInput.addEventListener('change', ()=>{
+        ui.customerSort = customerSortInput.value;
+        if(ui.view.name==='customers'){
+          app.querySelector('.main').innerHTML = viewCustomerList();
+          attachHandlers();
+          const refocus = app.querySelector('#customer-sort');
+          if(refocus) refocus.focus();
         }
       });
     }
@@ -1305,8 +1530,16 @@
   }
 
   // Bill helper functions
-  function billRowTotal(r){ return (Number(r.qty)||0) * (Number(r.rate)||0); }
-  function billGrandTotal(){ return ui.billRows.reduce((s,r)=> s + billRowTotal(r), 0); }
+  function billRowTotal(r){ 
+    const rate = Number(r.rate) || 0;
+    const qty = Number(r.qty) || 0;
+    const discountPercent = Number(r.discount) || 0;
+    const discountedRate = rate - (rate * (discountPercent / 100));
+    return qty * discountedRate;
+  }
+  function billGrandTotal(){
+    return ui.billRows.reduce((s,r)=> s + billRowTotal(r), 0);
+  }
   function updateBillGrandTotalDisplay(){
     const el = document.getElementById('bill-grand-total');
     const grand = billGrandTotal();
@@ -1334,12 +1567,14 @@
       <td><input class="name-input" placeholder="Item name" value="${esc(row.name)}"></td>
       <td class="qty-col"><input class="qty-input" type="number" min="0" step="1" value="${row.qty}" placeholder="Qty"></td>
       <td class="rate-col"><input class="rate-input" type="number" min="0" step="0.01" value="${row.rate}" placeholder="Rate"></td>
+      <td class="discount-col"><input class="discount-input" type="number" min="0" max="100" step="0.01" value="${row.discount}" placeholder="Discount %"></td>
       <td class="total-col">${fmt(billRowTotal(row))}</td>
       <td class="del-col"><button class="link" title="remove row" style="font-size:15px;">&times;</button></td>
     `;
     const nameInput = tr.querySelector('.name-input');
     const qtyInput = tr.querySelector('.qty-input');
     const rateInput = tr.querySelector('.rate-input');
+    const discountInput = tr.querySelector('.discount-input');
     const totalCell = tr.querySelector('.total-col');
     const delBtn = tr.querySelector('.del-col button');
 
@@ -1382,6 +1617,15 @@
 
     rateInput.addEventListener('input', ()=>{ row.rate = rateInput.value; refreshTotal(); });
     rateInput.addEventListener('keydown', (e)=>{
+      if(e.key==='Enter' || e.key==='ArrowRight' || e.key==='ArrowDown'){
+        moveFocus(discountInput, e);
+      } else if(e.key==='ArrowLeft' || e.key==='ArrowUp'){
+        moveFocus(qtyInput, e);
+      }
+    });
+
+    discountInput.addEventListener('input', ()=>{ row.discount = discountInput.value; refreshTotal(); });
+    discountInput.addEventListener('keydown', (e)=>{
       if(e.key==='Enter'){
         e.preventDefault();
         const isLastRow = ui.billRows[ui.billRows.length - 1]?.id === row.id;
@@ -1393,7 +1637,7 @@
           focusInput(nextNameInput);
         }
       } else if(e.key==='ArrowLeft' || e.key==='ArrowUp'){
-        moveFocus(qtyInput, e);
+        moveFocus(rateInput, e);
       } else if(e.key==='ArrowRight' || e.key==='ArrowDown'){
         const isLastRow = ui.billRows[ui.billRows.length - 1]?.id === row.id;
         if(isLastRow){
@@ -1417,7 +1661,7 @@
     return tr;
   }
   function addBillRow(){
-    const row = {id:uid(), name:'', qty:'', rate:''};
+    const row = {id:uid(), name:'', qty:'', rate:'', discount:''};
     ui.billRows.push(row);
     const body = document.getElementById('bill-rows-body');
     if(body){
@@ -1438,8 +1682,16 @@
     updateBillGrandTotalDisplay();
   }
 
-  function editBillRowTotal(r){ return (Number(r.qty)||0) * (Number(r.rate)||0); }
-  function editBillGrandTotal(){ return ui.editBillRows.reduce((s,r)=> s + editBillRowTotal(r), 0); }
+  function editBillRowTotal(r){ 
+    const rate = Number(r.rate) || 0;
+    const qty = Number(r.qty) || 0;
+    const discountPercent = Number(r.discount) || 0;
+    const discountedRate = rate - (rate * (discountPercent / 100));
+    return qty * discountedRate;
+  }
+  function editBillGrandTotal(){ 
+    return ui.editBillRows.reduce((s,r)=> s + editBillRowTotal(r), 0);
+  }
   function updateEditBillGrandTotalDisplay(){
     const el = document.getElementById('edit-bill-grand-total');
     const grand = editBillGrandTotal();
@@ -1467,12 +1719,14 @@
       <td><input class="name-input" placeholder="Item name" value="${esc(row.name)}"></td>
       <td class="qty-col"><input class="qty-input" type="number" min="0" step="1" value="${row.qty}" placeholder="Qty"></td>
       <td class="rate-col"><input class="rate-input" type="number" min="0" step="0.01" value="${row.rate}" placeholder="Rate"></td>
+      <td class="discount-col"><input class="discount-input" type="number" min="0" max="100" step="0.01" value="${row.discount}" placeholder="Discount %"></td>
       <td class="total-col">${fmt(editBillRowTotal(row))}</td>
       <td class="del-col"><button class="link" title="remove row" style="font-size:15px;">&times;</button></td>
     `;
     const nameInput = tr.querySelector('.name-input');
     const qtyInput = tr.querySelector('.qty-input');
     const rateInput = tr.querySelector('.rate-input');
+    const discountInput = tr.querySelector('.discount-input');
     const totalCell = tr.querySelector('.total-col');
     const delBtn = tr.querySelector('.del-col button');
 
@@ -1489,11 +1743,13 @@
     qtyInput.addEventListener('input', ()=>{ row.qty = qtyInput.value; refreshTotal(); });
     qtyInput.addEventListener('keydown', (e)=>{ if(e.key==='Enter' || e.key==='ArrowRight' || e.key==='ArrowDown'){ moveFocus(rateInput, e); } else if(e.key==='ArrowLeft' || e.key==='ArrowUp'){ moveFocus(nameInput, e); }});
     rateInput.addEventListener('input', ()=>{ row.rate = rateInput.value; refreshTotal(); });
-    rateInput.addEventListener('keydown', (e)=>{
+    rateInput.addEventListener('keydown', (e)=>{ if(e.key==='Enter' || e.key==='ArrowRight' || e.key==='ArrowDown'){ moveFocus(discountInput, e); } else if(e.key==='ArrowLeft' || e.key==='ArrowUp'){ moveFocus(qtyInput, e); }});
+    discountInput.addEventListener('input', ()=>{ row.discount = discountInput.value; refreshTotal(); });
+    discountInput.addEventListener('keydown', (e)=>{
       if(e.key==='Enter'){
         e.preventDefault(); const isLastRow = ui.editBillRows[ui.editBillRows.length-1]?.id===row.id;
         if(isLastRow){ addEditBillRow(); } else { const nextRow = tr.nextElementSibling; const nextNameInput = nextRow ? nextRow.querySelector('.name-input') : null; focusInput(nextNameInput); }
-      } else if(e.key==='ArrowLeft' || e.key==='ArrowUp'){ moveFocus(qtyInput, e); }
+      } else if(e.key==='ArrowLeft' || e.key==='ArrowUp'){ moveFocus(rateInput, e); }
       else if(e.key==='ArrowRight' || e.key==='ArrowDown'){
         const isLastRow = ui.editBillRows[ui.editBillRows.length-1]?.id===row.id;
         if(isLastRow){ e.preventDefault(); addEditBillRow(); } else { const nextRow = tr.nextElementSibling; const nextNameInput = nextRow ? nextRow.querySelector('.name-input') : null; moveFocus(nextNameInput, e); }
@@ -1509,7 +1765,7 @@
     return tr;
   }
   function addEditBillRow(){
-    const row = {id:uid(), name:'', qty:'', rate:''};
+    const row = {id:uid(), name:'', qty:'', rate:'', discount:''};
     ui.editBillRows.push(row);
     const body = document.getElementById('edit-bill-rows-body');
     if(body){ const tr = buildEditBillRowTr(row); body.appendChild(tr); renumberEditBillRows(); const nameInput = tr.querySelector('.name-input'); if(nameInput) nameInput.focus(); }
